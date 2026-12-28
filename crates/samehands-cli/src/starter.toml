@@ -1,0 +1,43 @@
+# Same Hands settings: %APPDATA%\samehands\samehands.toml
+# The settings app edits this file and keeps your comments; a saved change works within a second.
+# Every built-in shortcut has this same form: `samehands data dump <folder>` writes them all out.
+# To change one, copy its row here. "unbind" gives the keys back to Windows, "block" makes them do nothing,
+# and [rows] switches built-in rows by id: disable = ["W03a"], enable = [...].
+version = 1
+
+[profile]
+shortcuts  = "mac"
+convention = "mac"
+keyboard   = "apple"
+
+# The key that stays the real Windows key (Start, Win+E, Win+L ...): Right Cmd. "none" makes both Cmd keys Cmd;
+# another key works too ("AltRight"), or several (["MetaRight", "CapsLock"]). After a change run
+# `samehands scancode-map apply` and Restart.
+[keyboard.apple]
+windows_key = "MetaRight"
+
+# Four extras that go further than a Mac does. Delete any you do not want.
+[bind]
+"shift+cmd+v"   = { action = "edit.paste_plain", id = "U01", only = ["windows"] }   # the Mac's Opt+Shift+Cmd+V works too
+"opt+cmd+v"     = { action = "clipboard.history", id = "U04", only = ["windows"] }  # Win+V
+"opt+cmd+left"  = { action = "window.snap_left", id = "U05a", only = ["windows"] }  # browser tabs: Shift+Cmd+[ and ]
+"opt+cmd+right" = { action = "window.snap_right", id = "U05b", only = ["windows"] }
+# More ideas (remove the # to use them):
+# "cmd+;"       = "input.emoji_picker"    # Ctrl+Cmd+Space, the Mac's own keys, opens it too
+# "opt+space"   = "launcher.open"
+# "f17"         = "media.volume_down"     # the keys above the number pad
+# "f18"         = "media.volume_up"
+# "f19"         = "system.sleep"
+
+# Built-in rows that are off: F13 = region screenshot (KY02), F16 = mute (KY05), and the Emacs keys that delete:
+# Ctrl+D, Ctrl+H, Ctrl+K, Ctrl+O and Cmd+Forward Delete. Outside a text field those can delete the selected
+# files, mail, cells or slides.
+# [rows]
+# enable = ["KY02", "KY05", "C07", "C08", "C09", "C11", "B18"]
+
+# Same Hands steps aside while a listed game is in front:
+# [group.games.match]
+# windows = { exe = ["eldenring.exe"] }
+
+[safety]
+panic_chords = [["ShiftLeft", "ShiftRight", "Escape"]]   # resets the keyboard; again within 3 s pauses Same Hands

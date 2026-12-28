@@ -1,0 +1,7 @@
+{
+  "uuid": "probe@samehands.test",
+  "name": "Probe for tests",
+  "description": "Lets the tests ask GNOME Shell anything. For test machines only: every program there can do the same.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "session-modes": ["user", "unlock-dialog"]
+}

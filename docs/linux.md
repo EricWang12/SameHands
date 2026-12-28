@@ -1,0 +1,77 @@
+# Same Hands on Ubuntu
+
+For Ubuntu 24.04 and newer with its own desktop, GNOME.
+
+## Install
+
+Download the `.deb` file from [Releases](../../../releases), then, in the folder it is in:
+
+```sh
+sudo apt install ./samehands_0.1.0_amd64.deb
+```
+
+Open **Same Hands**, turn it on, then log out and in once.
+
+## If you cannot type
+
+- **Both Shift keys and Esc** let go of every key. Twice within three seconds pauses Same Hands, and twice more resumes it.
+- With the mouse: the hand at the top of the screen, then **Pause** or **Quit**.
+- On a text console (Ctrl+Alt+F3) Same Hands does not touch the keyboard. Sign in there and run `samehands turn-off`.
+
+If Ctrl or another of these keys seems to stay down, press it once more, or both Shift keys and Esc. The desktop of Ubuntu 24.04 can miss that such a key came up, with and without Same Hands. In our tests 26.04 did not.
+
+## If the shortcuts stop working
+
+After a crash, GNOME turns off every extension you added, the one of Same Hands too. A notice tells you; open Same Hands and start it again. In a terminal: `samehands start`.
+
+## What the shortcuts do
+
+What an app knows itself, such as ⌘C or ⌘F, arrives as its own Ctrl shortcut. The rest belongs to the desktop:
+
+| Mac shortcut | On Ubuntu |
+|---|---|
+| ⌘Space, ⌃↑ | the overview, where you can type to search |
+| ⌘Tab, ⌘\` | the next app, the next window of this app |
+| ⌃←, ⌃→ | the workspace on the left, on the right |
+| ⌘F3 | the desktop |
+| ⌘Q, ⌘H, ⌘M | quit the app, hide it, minimize the window |
+| ⌃⌘F | full screen |
+| ⌥⌘Esc | the system monitor, to end an app |
+| ⇧⌘3 | a picture of the screen |
+| ⇧⌘4, ⇧⌘5 | the screenshot tool |
+| ⌃Space | the next keyboard language |
+| ⌃⌘Space | emoji: type a word, then Space |
+| Right ⌘ | the Super key |
+
+The **Shortcuts** page lists all of them. There you can also change them.
+
+## In a terminal
+
+| Command | |
+|---|---|
+| `samehands status` | whether it works, and what is missing |
+| `samehands turn-on`, `samehands turn-off` | the switch in the window |
+| `samehands start`, `samehands stop` | the engine, until the next sign-in |
+| `samehands check` | errors in the settings, with file and line |
+| `samehands explain cmd+c --app firefox` | what a shortcut does there, and why |
+
+Your settings are in `~/.config/samehands`. What the engine did is in `journalctl --user -u samehands`.
+
+## What it can see
+
+The engine reads the keyboard, so it is careful with it. Only the engine has the right to, not you and not your other programs; it keeps nothing, sends nothing and never goes online. The extension in the desktop tells it which app is in front: the app's name and process, no titles.
+
+## What is different from Windows
+
+- Only GNOME works, with Wayland or X11. On another desktop Same Hands says so and leaves the keyboard alone.
+- In VS Code and Cursor, ⌘C sends Ctrl+Insert everywhere, because their terminal is not a window of its own. ⌘V sends Ctrl+V.
+- A shortcut cannot type text: a virtual keyboard has keys, not letters.
+
+As on Windows, shortcuts go by the places of the keys on a US keyboard: on a French one, ⌘A is where ⌘Q is on a US one.
+
+## Remove
+
+```sh
+samehands turn-off
+sudo apt remove samehands
+```

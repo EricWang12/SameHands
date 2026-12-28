@@ -1,0 +1,62 @@
+[workspace]
+resolver = "3"
+members  = ["crates/*", "xtask"]
+
+[workspace.package]
+version      = "0.1.0"
+edition      = "2024"
+rust-version = "1.99"            # an application: no MSRV promise (D31)
+license      = "MIT OR Apache-2.0"
+publish      = false
+
+[workspace.dependencies]
+samehands-core    = { path = "crates/samehands-core" }
+samehands-config  = { path = "crates/samehands-config" }
+samehands-host    = { path = "crates/samehands-host" }
+samehands-win     = { path = "crates/samehands-win" }
+samehands-linux   = { path = "crates/samehands-linux" }
+samehands-mac     = { path = "crates/samehands-mac" }
+samehands-testkit = { path = "crates/samehands-testkit" }
+windows-sys      = "=0.61.2"     # features are chosen in samehands-win/Cargo.toml (tray is plain Shell_NotifyIconW)
+# Linux only: system calls, D-Bus, the tray. rustix and zbus are the versions eframe uses too.
+rustix           = { version = "=1.1.6", features = ["event", "fs", "process", "thread", "time"] }
+zbus             = "=5.19.0"
+ksni             = { version = "=0.3.7", default-features = false, features = ["async-io", "blocking"] }
+# Mac only: Apple's frameworks, in the versions that eframe uses too. Features are chosen in samehands-mac/Cargo.toml.
+block2                = "=0.6.2"
+libc                  = "=0.2.191"
+objc2                 = "=0.6.5"
+objc2-app-kit         = { version = "=0.3.2", default-features = false }
+objc2-core-foundation = { version = "=0.3.2", default-features = false }
+objc2-core-graphics   = { version = "=0.3.2", default-features = false }
+objc2-foundation      = { version = "=0.3.2", default-features = false }
+rtrb             = "=0.4.1"
+arrayvec         = "=0.7.8"
+toml             = { version = "=1.2.3", default-features = false, features = ["parse", "std", "preserve_order"] }
+toml_edit        = { version = "=0.25.22", default-features = false, features = ["parse", "display"] }
+serde            = { version = "1", features = ["derive"] }   # any 1.x; Cargo.lock pins the exact version
+serde_json       = "1"
+strsim           = "=0.11.1"
+clap             = { version = "=4.6.7", features = ["derive"] }
+proptest         = "~1.11"
+# The settings app only. OpenGL through glow; accesskit for screen readers (and UI Automation tests).
+eframe           = { version = "=0.38.1", default-features = false, features = ["glow", "accesskit"] }
+winit            = { version = "=0.30.13", default-features = false }                          # egui's own; only named to choose how windows look on Linux
+egui-phosphor    = { version = "=0.15.0", default-features = false, features = ["regular"] }   # pictures where the system has no icon font
+egui_kittest     = { version = "=0.38.1", default-features = false }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+dbg_macro                  = "deny"
+
+[profile.dev]
+panic = "unwind"                 # every FFI boundary uses catch_unwind (D31)
+
+[profile.release]
+panic         = "unwind"
+lto           = "thin"
+codegen-units = 1
+debug         = "line-tables-only"

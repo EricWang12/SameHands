@@ -1,0 +1,676 @@
+# data/catalog/actions/core.toml -- action registry: edit.*, doc.*, format.*, view.*, tab.*, nav.*, file.*, app.settings.
+# Built-in layer (format: docs/config-spec.md §3.9; ids: §9.3). impl.<os> says how an action runs on that OS;
+# a [[action."<id>".scoped]] entry right after an action gives other keystrokes in one group or app.
+# Impl lookup per context: user scoped > catalog scoped (app, then groups by priority) > user impl.<os> > catalog impl.<os>.
+# Change any of it in samehands.toml with [action."<id>".impl.windows], [[action."<id>".scoped]] or a field override;
+# `app`, `aliases`, `source` and `terminal_safe` are fixed. Header comments name the default trigger and its row id.
+version = 1
+
+# ---- Editing and clipboard -----------------------------------------------------------------------------------
+
+[action."edit.cut"]                         # Cmd+X (A01)
+title    = "Cut"
+category = "edit"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+x" }
+impl.windows = { chord = "ctrl+x" }
+
+[[action."edit.cut".scoped]]                # T03: terminals have no cut
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[action."edit.copy"]                        # Cmd+C (A02)
+title    = "Copy"
+category = "edit"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+c" }
+impl.windows = { chord = "ctrl+c", verified = true }
+
+[[action."edit.copy".scoped]]               # T01g: never Ctrl+C (SIGINT)
+scope        = "group:terminals"
+impl.windows = { chord = "ctrl+insert", fidelity = "close" }
+
+[[action."edit.copy".scoped]]               # T01s
+scope        = "group:ctrl-shift-c-terminals"
+impl.windows = { chord = "ctrl+shift+c" }
+
+[[action."edit.copy".scoped]]               # T01: Ctrl+Shift+C stops the program when nothing is selected
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+insert" }
+
+[[action."edit.copy".scoped]]               # T01v: there is a terminal in the window, and Ctrl+C would stop its program
+scope        = ["app:vscode", "app:cursor"]
+impl.linux   = { chord = "ctrl+insert" }
+
+[action."edit.paste"]                       # Cmd+V (A03)
+title    = "Paste"
+category = "edit"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+v" }
+impl.windows = { chord = "ctrl+v" }
+
+[[action."edit.paste".scoped]]              # T02g: never Ctrl+V (literal-next)
+scope        = "group:terminals"
+impl.windows = { chord = "shift+insert", fidelity = "close" }
+impl.linux   = { chord = "ctrl+shift+v" }   # Shift+Insert pastes the last selection there, not the copied text
+
+[[action."edit.paste".scoped]]              # T02s
+scope        = "group:ctrl-shift-c-terminals"
+impl.windows = { chord = "ctrl+shift+v" }
+
+[[action."edit.paste".scoped]]              # T02
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+v" }
+
+[action."edit.paste_plain"]                 # Opt+Shift+Cmd+V (A04)
+title    = "Paste without formatting"
+category = "edit"
+kind     = "repeat"
+impl.macos   = { chord = "opt+shift+cmd+v" }
+impl.windows = { chord = "ctrl+shift+v" }   # Office 2021 and older read it as Paste Formatting (Office rows: M3)
+
+[[action."edit.paste_plain".scoped]]        # T02g
+scope        = "group:terminals"
+impl.windows = { chord = "shift+insert", fidelity = "close" }
+impl.linux   = { chord = "ctrl+shift+v" }
+
+[[action."edit.paste_plain".scoped]]        # T02s
+scope        = "group:ctrl-shift-c-terminals"
+impl.windows = { chord = "ctrl+shift+v" }
+
+[[action."edit.paste_plain".scoped]]        # T02
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+v" }
+
+[action."edit.undo"]                        # Cmd+Z (A05)
+title    = "Undo"
+category = "edit"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+z" }
+impl.windows = { chord = "ctrl+z" }
+
+[[action."edit.undo".scoped]]               # T23: Ctrl+Z would suspend a WSL job
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[action."edit.redo"]                        # Shift+Cmd+Z (A06)
+title    = "Redo"
+category = "edit"
+kind     = "repeat"
+impl.macos   = { chord = "shift+cmd+z" }
+impl.windows = { chord = "ctrl+y" }         # the Windows redo chord
+impl.linux   = { chord = "ctrl+shift+z" }
+
+[[action."edit.redo".scoped]]               # T23
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[action."edit.select_all"]                  # Cmd+A (A07)
+title    = "Select all"
+category = "edit"
+impl.macos   = { chord = "cmd+a" }
+impl.windows = { chord = "ctrl+a" }
+
+[[action."edit.select_all".scoped]]         # T04g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."edit.select_all".scoped]]         # T04
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+a" }
+
+[[action."edit.select_all".scoped]]         # T04s: they select all with the same keys
+scope        = "app:orca-terminal"
+impl.windows = { chord = "ctrl+shift+a" }
+
+[[action."edit.select_all".scoped]]         # T04s
+scope        = "app:tabby"
+impl.windows = { chord = "ctrl+shift+a" }
+
+[[action."edit.select_all".scoped]]         # T04s
+scope        = "app:hyper"
+impl.windows = { chord = "ctrl+shift+a" }
+
+[[action."edit.select_all".scoped]]         # T04u
+scope        = "app:ptyxis"
+impl.linux   = { chord = "ctrl+shift+a" }
+
+[action."edit.find"]                        # Cmd+F (A08)
+title    = "Find"
+category = "edit"
+impl.macos   = { chord = "cmd+f" }
+impl.windows = { chord = "ctrl+f" }
+
+[[action."edit.find".scoped]]               # T05g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."edit.find".scoped]]               # T05
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+f" }
+
+[[action."edit.find".scoped]]               # T05u
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "ctrl+shift+f" }
+
+[action."edit.find_next"]                   # Cmd+G (A09)
+title    = "Find next match"
+category = "edit"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+g" }
+impl.windows = { chord = "f3" }
+impl.linux   = { chord = "ctrl+g" }
+
+[[action."edit.find_next".scoped]]          # W17a
+scope        = "group:browsers"
+impl.windows = { chord = "ctrl+g" }
+
+[[action."edit.find_next".scoped]]          # T29g: F3 would go to the program (a Command Prompt repeats its last command)
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."edit.find_next".scoped]]          # T29v
+scope        = "app:vscode-terminal"
+impl.windows = { chord = "f3" }
+
+[[action."edit.find_next".scoped]]          # T29v
+scope        = "app:cursor-terminal"
+impl.windows = { chord = "f3" }
+
+[[action."edit.find_next".scoped]]          # A09e: Ctrl+G is Go to Line
+scope        = "group:editors"
+impl.linux   = { chord = "f3" }
+
+[action."edit.find_prev"]                   # Shift+Cmd+G (A10)
+title    = "Find previous match"
+category = "edit"
+kind     = "repeat"
+aliases  = ["edit.find_previous"]
+impl.macos   = { chord = "shift+cmd+g" }
+impl.windows = { chord = "shift+f3" }
+impl.linux   = { chord = "ctrl+shift+g" }
+
+[[action."edit.find_prev".scoped]]          # W17b
+scope        = "group:browsers"
+impl.windows = { chord = "ctrl+shift+g" }
+
+[[action."edit.find_prev".scoped]]          # T29g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."edit.find_prev".scoped]]          # T29v
+scope        = "app:vscode-terminal"
+impl.windows = { chord = "shift+f3" }
+
+[[action."edit.find_prev".scoped]]          # T29v
+scope        = "app:cursor-terminal"
+impl.windows = { chord = "shift+f3" }
+
+[[action."edit.find_prev".scoped]]          # A10e
+scope        = "group:editors"
+impl.linux   = { chord = "shift+f3" }
+
+[action."edit.cancel"]                      # Cmd+. (A21)
+title    = "Cancel the current operation"
+category = "edit"
+aliases  = ["edit.cancel_or_app"]
+impl.macos   = { chord = "cmd+." }
+impl.windows = { chord = "ctrl+." }         # Windows has no system Cancel chord; apps define Ctrl+. (VS Code: Quick Fix)
+impl.linux   = { chord = "escape" }         # Ctrl+. opens the emoji panel in every GTK text field
+
+[[action."edit.cancel".scoped]]             # A21e: Quick Fix
+scope        = "group:editors"
+impl.linux   = { chord = "ctrl+." }
+
+# ---- Documents ---------------------------------------------------------------------------------------------------
+
+[action."doc.save"]                         # Cmd+S (A11); never XOFF in a terminal
+title      = "Save"
+category   = "doc"
+applies_in = "gui"
+aliases    = ["file.save"]
+impl.macos   = { chord = "cmd+s" }
+impl.windows = { chord = "ctrl+s" }
+
+[action."doc.save_as"]                      # Shift+Cmd+S (A12; user decision 7)
+title      = "Save as"
+category   = "doc"
+applies_in = "gui"
+aliases    = ["file.save_as"]
+impl.macos   = { chord = "shift+cmd+s" }
+impl.windows = { chord = "ctrl+shift+s" }
+
+[action."doc.open"]                         # Cmd+O (A13)
+title      = "Open a document"
+category   = "doc"
+applies_in = "gui"
+aliases    = ["file.open"]
+impl.macos   = { chord = "cmd+o" }
+impl.windows = { chord = "ctrl+o" }
+
+[action."doc.new"]                          # Cmd+N (A14)
+title    = "New document or window"
+category = "doc"
+aliases  = ["file.new"]
+impl.macos   = { chord = "cmd+n" }
+impl.windows = { chord = "ctrl+n" }
+
+[[action."doc.new".scoped]]                 # T07g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."doc.new".scoped]]                 # T07: new window
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+n" }
+
+[[action."doc.new".scoped]]                 # T07u
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "ctrl+shift+n" }
+
+[action."doc.print"]                        # Cmd+P (A15)
+title      = "Print"
+category   = "doc"
+applies_in = "gui"
+aliases    = ["file.print"]
+impl.macos   = { chord = "cmd+p" }
+impl.windows = { chord = "ctrl+p" }
+
+# ---- Text formatting ---------------------------------------------------------------------------------------------
+
+[action."format.bold"]                      # Cmd+B (A17a)
+title      = "Bold"
+category   = "format"
+applies_in = "gui"
+impl.macos   = { chord = "cmd+b" }
+impl.windows = { chord = "ctrl+b" }
+
+[action."format.italic"]                    # Cmd+I (A17b)
+title      = "Italic"
+category   = "format"
+applies_in = "gui"
+impl.macos   = { chord = "cmd+i" }
+impl.windows = { chord = "ctrl+i" }
+
+[action."format.underline"]                 # Cmd+U (A17c)
+title      = "Underline"
+category   = "format"
+applies_in = "gui"
+impl.macos   = { chord = "cmd+u" }
+impl.windows = { chord = "ctrl+u" }
+
+[action."format.insert_link"]               # Cmd+K (A18); VS Code chord prefixes (Cmd+K Cmd+X) keep working
+title      = "Insert a link"
+category   = "format"
+applies_in = "gui"
+impl.macos   = { chord = "cmd+k" }
+impl.windows = { chord = "ctrl+k" }
+
+# ---- App settings ------------------------------------------------------------------------------------------------
+
+[action."app.settings"]                     # Cmd+, (A19)
+title    = "Open app settings"
+category = "app"
+impl.macos   = { chord = "cmd+," }
+impl.windows = { chord = "ctrl+," }         # VS Code and Windows Terminal; browsers have no settings chord on Windows
+
+[[action."app.settings".scoped]]            # W14: as on the Mac, the settings page opens in a new tab
+scope        = "app:chrome"
+impl.windows = { seq = ["ctrl+t", { wait_ms = 150 }, "ctrl+l", { text = "chrome://settings" }, "delete", "enter"] }
+
+[[action."app.settings".scoped]]            # W14
+scope        = "app:edge"
+impl.windows = { seq = ["ctrl+t", { wait_ms = 150 }, "ctrl+l", { text = "edge://settings" }, "delete", "enter"] }
+
+[[action."app.settings".scoped]]            # W14
+scope        = "app:brave"
+impl.windows = { seq = ["ctrl+t", { wait_ms = 150 }, "ctrl+l", { text = "brave://settings" }, "delete", "enter"] }
+
+[[action."app.settings".scoped]]            # W14
+scope        = "app:firefox"
+impl.windows = { seq = ["ctrl+t", { wait_ms = 150 }, "ctrl+l", { text = "about:preferences" }, "delete", "enter"] }
+
+[[action."app.settings".scoped]]            # W14u: no keys for it, and no text can be typed there
+scope        = "group:browsers"
+impl.linux   = { unsupported = "notify" }
+
+# ---- Zoom (every context, terminals included: T13) ---------------------------------------------------------------
+
+[action."view.zoom_in"]                     # Cmd+= (A20a) and Cmd++ (A20b)
+title    = "Zoom in"
+category = "view"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+=" }
+impl.windows = { chord = "ctrl+=" }
+
+[[action."view.zoom_in".scoped]]            # T13u: Ctrl+= types an equals sign
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "ctrl+shift+=" }
+
+[action."view.zoom_out"]                    # Cmd+- (A20c)
+title    = "Zoom out"
+category = "view"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+-" }
+impl.windows = { chord = "ctrl+-" }
+
+[[action."view.zoom_out".scoped]]           # T13p: PuTTY has no zoom and types a control character for Ctrl+-
+scope        = "app:putty"
+impl.windows = { unsupported = "block" }
+
+[[action."view.zoom_out".scoped]]           # T13p
+scope        = "app:kitty-putty"
+impl.windows = { unsupported = "block" }
+
+[action."view.zoom_reset"]                  # Cmd+0 (A20d)
+title    = "Reset zoom"
+category = "view"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+0" }
+impl.windows = { chord = "ctrl+0" }
+
+# ---- Tabs --------------------------------------------------------------------------------------------------------
+
+[action."tab.new"]                          # Cmd+T (A16)
+title    = "New tab"
+category = "tab"
+impl.macos   = { chord = "cmd+t" }
+impl.windows = { chord = "ctrl+t" }
+
+[[action."tab.new".scoped]]                 # T06g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.new".scoped]]                 # T06
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+t" }
+
+[[action."tab.new".scoped]]                 # T06u: the terminals that come with Ubuntu
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "ctrl+shift+t" }
+
+[action."tab.prev"]                         # Shift+Cmd+[ (A29a); Opt+Cmd+Left in browsers (W03a)
+title    = "Previous tab"
+category = "tab"
+kind     = "repeat"
+impl.macos   = { chord = "shift+cmd+[" }
+impl.windows = { chord = "ctrl+shift+tab" }
+
+[[action."tab.prev".scoped]]                # T11g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.prev".scoped]]                # T11v: the previous terminal, as Shift+Cmd+[ does there on the Mac
+scope        = "app:vscode-terminal"
+impl.windows = { chord = "ctrl+pageup" }
+
+[[action."tab.prev".scoped]]                # T11v
+scope        = "app:cursor-terminal"
+impl.windows = { chord = "ctrl+pageup" }
+
+[[action."tab.prev".scoped]]                # T11
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+tab" }
+
+[[action."tab.prev".scoped]]                # T11u
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "ctrl+pageup" }
+
+[action."tab.next"]                         # Shift+Cmd+] (A29b); Opt+Cmd+Right in browsers (W03b)
+title    = "Next tab"
+category = "tab"
+kind     = "repeat"
+impl.macos   = { chord = "shift+cmd+]" }
+impl.windows = { chord = "ctrl+tab" }
+
+[[action."tab.next".scoped]]                # T11g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.next".scoped]]                # T11v
+scope        = "app:vscode-terminal"
+impl.windows = { chord = "ctrl+pagedown" }
+
+[[action."tab.next".scoped]]                # T11v
+scope        = "app:cursor-terminal"
+impl.windows = { chord = "ctrl+pagedown" }
+
+[[action."tab.next".scoped]]                # T11
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+tab" }
+
+[[action."tab.next".scoped]]                # T11u
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "ctrl+pagedown" }
+
+[action."tab.select_1"]                     # Cmd+1 (A30a)
+title    = "Go to tab 1"
+category = "tab"
+impl.macos   = { chord = "cmd+1" }
+impl.windows = { chord = "ctrl+1" }
+
+[[action."tab.select_1".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_1".scoped]]            # T09: WT reserves Ctrl+Shift+1..9 for "new tab with profile N"
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+1" }
+
+[[action."tab.select_1".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+1" }
+
+[action."tab.select_2"]                     # Cmd+2 (A30b)
+title    = "Go to tab 2"
+category = "tab"
+impl.macos   = { chord = "cmd+2" }
+impl.windows = { chord = "ctrl+2" }
+
+[[action."tab.select_2".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_2".scoped]]            # T09
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+2" }
+
+[[action."tab.select_2".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+2" }
+
+[action."tab.select_3"]                     # Cmd+3 (A30c)
+title    = "Go to tab 3"
+category = "tab"
+impl.macos   = { chord = "cmd+3" }
+impl.windows = { chord = "ctrl+3" }
+
+[[action."tab.select_3".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_3".scoped]]            # T09
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+3" }
+
+[[action."tab.select_3".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+3" }
+
+[action."tab.select_4"]                     # Cmd+4 (A30d)
+title    = "Go to tab 4"
+category = "tab"
+impl.macos   = { chord = "cmd+4" }
+impl.windows = { chord = "ctrl+4" }
+
+[[action."tab.select_4".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_4".scoped]]            # T09
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+4" }
+
+[[action."tab.select_4".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+4" }
+
+[action."tab.select_5"]                     # Cmd+5 (A30e)
+title    = "Go to tab 5"
+category = "tab"
+impl.macos   = { chord = "cmd+5" }
+impl.windows = { chord = "ctrl+5" }
+
+[[action."tab.select_5".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_5".scoped]]            # T09
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+5" }
+
+[[action."tab.select_5".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+5" }
+
+[action."tab.select_6"]                     # Cmd+6 (A30f)
+title    = "Go to tab 6"
+category = "tab"
+impl.macos   = { chord = "cmd+6" }
+impl.windows = { chord = "ctrl+6" }
+
+[[action."tab.select_6".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_6".scoped]]            # T09
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+6" }
+
+[[action."tab.select_6".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+6" }
+
+[action."tab.select_7"]                     # Cmd+7 (A30g)
+title    = "Go to tab 7"
+category = "tab"
+impl.macos   = { chord = "cmd+7" }
+impl.windows = { chord = "ctrl+7" }
+
+[[action."tab.select_7".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_7".scoped]]            # T09
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+7" }
+
+[[action."tab.select_7".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+7" }
+
+[action."tab.select_8"]                     # Cmd+8 (A30h)
+title    = "Go to tab 8"
+category = "tab"
+impl.macos   = { chord = "cmd+8" }
+impl.windows = { chord = "ctrl+8" }
+
+[[action."tab.select_8".scoped]]            # T09g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_8".scoped]]            # T09
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+8" }
+
+[[action."tab.select_8".scoped]]            # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+8" }
+
+[action."tab.select_last"]                  # Cmd+9 (A31)
+title    = "Go to the last tab"
+category = "tab"
+impl.macos   = { chord = "cmd+9" }
+impl.windows = { chord = "ctrl+9" }
+
+[[action."tab.select_last".scoped]]         # T10g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."tab.select_last".scoped]]         # T10: WT's default "switch to last tab"
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+alt+9" }
+
+[[action."tab.select_last".scoped]]         # T09u
+scope        = ["app:gnome-terminal", "app:ptyxis", "app:firefox", "group:file-managers"]
+impl.linux   = { chord = "alt+9" }
+
+# ---- Navigation --------------------------------------------------------------------------------------------------
+
+[action."nav.back"]                         # Cmd+[ in browsers (W01a) and file managers (X04a)
+title    = "Go back"
+category = "nav"
+impl.macos   = { chord = "cmd+[" }
+impl.windows = { chord = "alt+left" }
+
+[[action."nav.back".scoped]]                # V05a
+scope        = ["app:vscode", "app:cursor"]
+impl.linux   = { chord = "ctrl+alt+-" }
+
+[action."nav.forward"]                      # Cmd+] in browsers (W01b) and file managers (X04b)
+title    = "Go forward"
+category = "nav"
+impl.macos   = { chord = "cmd+]" }
+impl.windows = { chord = "alt+right" }
+
+[[action."nav.forward".scoped]]             # V05b
+scope        = ["app:vscode", "app:cursor"]
+impl.linux   = { chord = "ctrl+shift+-" }
+
+[action."nav.address_bar"]                  # Cmd+L (W12); in a terminal Ctrl+L would clear the screen
+title      = "Focus the address bar"
+category   = "nav"
+applies_in = "gui"
+aliases    = ["nav.focus_address"]
+impl.macos   = { chord = "cmd+l" }
+impl.windows = { chord = "ctrl+l" }
+
+[action."nav.parent_folder"]                # Cmd+Up in file managers (X01)
+title    = "Go to the parent folder"
+category = "nav"
+aliases  = ["go.parent_folder"]
+impl.macos   = { chord = "cmd+up" }
+impl.windows = { chord = "alt+up" }
+
+[action."nav.go_to_folder"]                 # Shift+Cmd+G in file managers (X14)
+title    = "Go to a folder by its path"
+category = "nav"
+impl.macos   = { chord = "shift+cmd+g" }
+impl.windows = { chord = "alt+d" }
+impl.linux   = { chord = "ctrl+l" }
+
+# ---- Files (file-manager items) ----------------------------------------------------------------------------------
+
+[action."file.move_to_trash"]               # Cmd+Backspace in file managers (X05)
+title    = "Move to the trash"
+category = "file"
+aliases  = ["files.trash"]
+impl.macos   = { chord = "cmd+backspace" }
+impl.windows = { chord = "delete" }         # Recycle Bin
+
+[action."file.duplicate"]                   # no default trigger: X08 binds Cmd+D in File Explorer to "block"
+title    = "Duplicate the selected files"
+category = "file"
+impl.macos   = { chord = "cmd+d" }
+impl.windows = { unsupported = "block" }    # Ctrl+D would delete; M2: clipboard-preserving copy and paste
+
+[action."file.open_selected"]               # Cmd+Down in file managers (X02)
+title    = "Open the selected items"
+category = "file"
+impl.macos   = { chord = "cmd+down" }
+impl.windows = { chord = "enter" }          # in the address bar or a rename box Enter confirms the text instead
+
+[action."file.get_info"]                    # Cmd+I in file managers (X09)
+title    = "Show the selected item's properties"
+category = "file"
+impl.macos   = { chord = "cmd+i" }
+impl.windows = { chord = "alt+enter" }      # the Properties dialog (the Mac's Get Info window)

@@ -1,0 +1,7 @@
+# data/catalog/actions/terminal.toml -- action registry: terminal.* (no ids in M1).
+# terminal.clear and terminal.scroll_line_up / terminal.scroll_line_down arrive in M2 (rows T12, T21).
+# The terminal-safe impls M1 needs (Cmd+C -> Ctrl+Insert, Cmd+V -> Shift+Insert, cut/undo/redo/select-all/find/new/
+# tab/close blocked, refinements for some terminals) are scoped impls for `group:terminals`, the two groups
+# `ctrl-shift-c-terminals` and `app-terminals`, and single apps, placed right after their actions in core.toml,
+# text.toml and window.toml.
+version = 1

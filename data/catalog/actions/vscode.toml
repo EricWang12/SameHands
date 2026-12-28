@@ -1,0 +1,94 @@
+# data/catalog/actions/vscode.toml -- action registry: VS Code commands (app-scoped ids `vscode:<command id>`).
+# Built-in layer (format: docs/config-spec.md §3.9; ids: §9.3). The suffix is VS Code's own command id; the chords are
+# VS Code's default keybindings on each OS. Bound in [app.vscode.bind] by data/profiles/mac.toml (rows V01-V08).
+# Add commands the catalog lacks in samehands.toml as [action."vscode:<command id>"].
+# `terminal_safe = true` acknowledges the terminal lint for app-scoped commands whose Windows chord is Ctrl+letter
+# or Ctrl+[ ]: they run only in VS Code, whose terminal is an app of its own (`vscode-terminal`).
+version = 1
+
+[action."vscode:editor.action.moveLinesUpAction"]       # Opt+Up in VS Code (V01a)
+title    = "VS Code: Move line up"
+category = "vscode"
+app      = "vscode"
+kind     = "repeat"
+impl.macos   = { chord = "opt+up" }
+impl.windows = { chord = "alt+up" }
+
+[action."vscode:editor.action.moveLinesDownAction"]     # Opt+Down in VS Code (V01b)
+title    = "VS Code: Move line down"
+category = "vscode"
+app      = "vscode"
+kind     = "repeat"
+impl.macos   = { chord = "opt+down" }
+impl.windows = { chord = "alt+down" }
+
+[action."vscode:editor.action.copyLinesUpAction"]       # Opt+Shift+Up in VS Code (V02a)
+title    = "VS Code: Duplicate line above"
+category = "vscode"
+app      = "vscode"
+kind     = "repeat"
+impl.macos   = { chord = "opt+shift+up" }
+impl.windows = { chord = "alt+shift+up" }
+impl.linux   = { chord = "ctrl+alt+shift+up" }
+
+[action."vscode:editor.action.copyLinesDownAction"]     # Opt+Shift+Down in VS Code (V02b)
+title    = "VS Code: Duplicate line below"
+category = "vscode"
+app      = "vscode"
+kind     = "repeat"
+impl.macos   = { chord = "opt+shift+down" }
+impl.windows = { chord = "alt+shift+down" }
+impl.linux   = { chord = "ctrl+alt+shift+down" }
+
+[action."vscode:editor.action.startFindReplaceAction"]  # Opt+Cmd+F in VS Code (V04)
+title         = "VS Code: Find and replace"
+category      = "vscode"
+app           = "vscode"
+terminal_safe = true
+impl.macos   = { chord = "opt+cmd+f" }
+impl.windows = { chord = "ctrl+h" }
+
+[action."vscode:editor.action.outdentLines"]            # Cmd+[ in VS Code (V08a)
+title         = "VS Code: Outdent line"
+category      = "vscode"
+app           = "vscode"
+kind          = "repeat"
+terminal_safe = true
+impl.macos   = { chord = "cmd+[" }
+impl.windows = { chord = "ctrl+[" }
+
+[action."vscode:editor.action.indentLines"]             # Cmd+] in VS Code (V08b)
+title         = "VS Code: Indent line"
+category      = "vscode"
+app           = "vscode"
+kind          = "repeat"
+terminal_safe = true
+impl.macos   = { chord = "cmd+]" }
+impl.windows = { chord = "ctrl+]" }
+
+[action."vscode:editor.action.deleteLines"]             # no default row; e.g. [app.vscode.bind] "shift+cmd+k" (config-spec §13.8)
+title         = "VS Code: Delete line"
+category      = "vscode"
+app           = "vscode"
+kind          = "repeat"
+terminal_safe = true
+impl.macos   = { chord = "shift+cmd+k" }
+impl.windows = { chord = "ctrl+shift+k" }
+
+[action."vscode:editor.fold"]                            # Opt+Cmd+[ in VS Code (V07a)
+title         = "VS Code: Fold the code block"
+category      = "vscode"
+app           = "vscode"
+kind          = "repeat"
+terminal_safe = true
+impl.macos   = { chord = "opt+cmd+[" }
+impl.windows = { chord = "ctrl+shift+[" }
+
+[action."vscode:editor.unfold"]                          # Opt+Cmd+] in VS Code (V07b)
+title         = "VS Code: Unfold the code block"
+category      = "vscode"
+app           = "vscode"
+kind          = "repeat"
+terminal_safe = true
+impl.macos   = { chord = "opt+cmd+]" }
+impl.windows = { chord = "ctrl+shift+]" }

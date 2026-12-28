@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Same Hands
+Comment=The shortcuts you know, on this computer
+Exec=samehands-settings
+Icon=samehands
+Terminal=false
+Categories=Utility;Settings;
+Keywords=keyboard;shortcuts;mac;command;remap;
+StartupNotify=true
+StartupWMClass=samehands

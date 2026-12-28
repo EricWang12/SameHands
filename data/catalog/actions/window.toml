@@ -1,0 +1,163 @@
+# data/catalog/actions/window.toml -- action registry: window.*, app.quit, app.hide, app.hide_others,
+# app.minimize_all_windows, app.switcher.
+# Built-in layer (format: docs/config-spec.md §3.9; ids: §9.3). impl.<os> says how an action runs on that OS;
+# a [[action."<id>".scoped]] entry right after an action gives other keystrokes in one group or app.
+# builtin "syscommand" posts WM_SYSCOMMAND to the foreground root window (minimize | maximize_toggle | close).
+# builtins quit_app, close_app_windows, hide_app, minimize_app_windows and cycle_app_windows work on the front app's
+# top-level windows; hide_others works on every other app's windows.
+# Header comments name the default trigger and its row id in data/profiles/mac.toml.
+version = 1
+
+# ---- Windows -------------------------------------------------------------------------------------------------------
+
+[action."window.close"]                     # Cmd+W (D08); in File Explorer it closes the tab, or the window with its last tab
+title    = "Close the window or tab"
+category = "window"
+aliases  = ["doc.close"]
+impl.macos   = { chord = "cmd+w" }
+impl.windows = { chord = "ctrl+w" }
+
+[[action."window.close".scoped]]            # T08g
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+
+[[action."window.close".scoped]]            # T08: close pane (WT closes the tab/window with its last pane)
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+shift+w" }
+
+[[action."window.close".scoped]]            # T08u
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "ctrl+shift+w" }
+
+[action."window.minimize"]                  # Cmd+M (D09)
+title    = "Minimize the window"
+category = "window"
+impl.macos   = { chord = "cmd+m" }
+impl.windows = { builtin = "syscommand", args = { command = "minimize" } }   # deterministic, unlike Win+Down
+
+[action."window.toggle_fullscreen"]         # Ctrl+Cmd+F (D13); never a global F11 (Visual Studio Step Into, Excel)
+title    = "Toggle full screen"
+category = "window"
+aliases  = ["window.fullscreen"]
+impl.macos   = { chord = "ctrl+cmd+f" }
+impl.windows = { builtin = "syscommand", args = { command = "maximize_toggle" }, fidelity = "approximate" }
+impl.linux   = { builtin = "syscommand", args = { command = "fullscreen_toggle" } }
+
+[[action."window.toggle_fullscreen".scoped]]   # W16
+scope        = "group:browsers"
+impl.windows = { chord = "f11" }
+
+[[action."window.toggle_fullscreen".scoped]]   # D13 in File Explorer
+scope        = "app:explorer"
+impl.windows = { chord = "f11" }
+
+[[action."window.toggle_fullscreen".scoped]]   # V11
+scope        = "app:vscode"
+impl.windows = { chord = "f11" }
+
+[[action."window.toggle_fullscreen".scoped]]   # T14
+scope        = "app:windows-terminal"
+impl.windows = { chord = "f11" }
+
+[[action."window.toggle_fullscreen".scoped]]   # T14u
+scope        = ["app:gnome-terminal", "app:ptyxis"]
+impl.linux   = { chord = "f11" }
+
+[action."window.zoom"]                      # no default trigger (the Mac's green-button zoom); bind it yourself
+title    = "Maximize or restore the window"
+category = "window"
+impl.macos   = { unsupported = "notify" }   # macOS ships no default shortcut for Window > Zoom
+impl.windows = { builtin = "syscommand", args = { command = "maximize_toggle" }, fidelity = "approximate" }
+
+[action."window.snap_left"]                 # starter Opt+Cmd+Left (U05a)
+title    = "Tile the window on the left half"
+category = "window"
+aliases  = ["window.tile_left"]
+impl.macos   = { chord = "fn+ctrl+left", fidelity = "approximate", min_os = "macos>=15" }
+impl.windows = { chord = "win+left" }
+impl.linux   = { chord = "super+left" }
+
+[action."window.snap_right"]                # starter Opt+Cmd+Right (U05b)
+title    = "Tile the window on the right half"
+category = "window"
+aliases  = ["window.tile_right"]
+impl.macos   = { chord = "fn+ctrl+right", fidelity = "approximate", min_os = "macos>=15" }
+impl.windows = { chord = "win+right" }
+impl.linux   = { chord = "super+right" }
+
+[action."window.snap_maximize"]             # no default trigger (Fn is invisible on this keyboard)
+title    = "Fill the screen with the window"
+category = "window"
+aliases  = ["window.tile_fill"]
+impl.macos   = { chord = "fn+ctrl+f", fidelity = "approximate", min_os = "macos>=15" }
+impl.windows = { chord = "win+up" }
+impl.linux   = { chord = "super+up" }
+
+[action."window.cycle_app_windows"]         # Cmd+` (D04)
+title    = "Next window of the front app"
+category = "window"
+aliases  = ["window.next_of_app", "window.cycle_same_app"]
+impl.macos   = { chord = "cmd+`" }
+impl.windows = { builtin = "cycle_app_windows" }   # brings the front app's next window forward
+impl.linux   = { session = "super_grave" }
+
+[action."window.cycle_app_windows_reverse"] # Shift+Cmd+` (D05)
+title    = "Previous window of the front app"
+category = "window"
+aliases  = ["window.prev_of_app"]
+impl.macos   = { chord = "shift+cmd+`" }
+impl.windows = { builtin = "cycle_app_windows", args = { reverse = true } }
+impl.linux   = { chord = "super+shift+`" }
+
+[action."window.close_all_of_app"]          # Opt+Cmd+W (D07)
+title    = "Close every window of the front app"
+category = "window"
+impl.macos   = { chord = "opt+cmd+w" }
+impl.windows = { builtin = "close_app_windows" }   # most Windows apps exit with their last window
+
+# ---- Apps ----------------------------------------------------------------------------------------------------------
+
+[action."app.quit"]                         # Cmd+Q (D06); blocked by protect rows in File Explorer (X19) and on the desktop/taskbar (D06s)
+title    = "Quit the app"
+category = "app"
+impl.macos   = { chord = "cmd+q" }
+impl.windows = { builtin = "quit_app", fidelity = "close" }   # closes every window of the front app, not only the
+                                                              # front one; an app that lives on in the tray keeps running
+# quit_app closes the windows one at a time, as if you clicked each one's X. Chrome, Edge, Brave and VS Code then
+# count every window but the last as closed by you: with "Continue where you left off" (Chromium) or VS Code's
+# default window.restoreWindows, the next start brings back only the last window (Chromium keeps the others under
+# History > Recently closed), and VS Code may ask to save the other windows' unsaved editors instead of keeping them.
+# Their own Exit menu item keeps every window. No menu macro is bound for it (a menu that fails to open would get
+# the typed letter); the M2 QuitApp job uses the app's own exit.
+
+[[action."app.quit".scoped]]                # D06 in Firefox: its own Quit keeps every window for the next start
+scope        = "app:firefox"
+impl.windows = { chord = "ctrl+shift+q" }   # Firefox may ask to confirm first
+impl.linux   = { chord = "ctrl+q" }
+
+[action."app.hide"]                         # Cmd+H (D11)
+title    = "Hide the app"
+category = "app"
+impl.macos   = { chord = "cmd+h" }
+impl.windows = { builtin = "hide_app", fidelity = "close" }   # minimizes every window of the front app (Windows has no hide)
+
+[action."app.hide_others"]                  # Opt+Cmd+H (D12)
+title    = "Hide the other apps"
+category = "app"
+impl.macos   = { chord = "opt+cmd+h" }
+impl.windows = { builtin = "hide_others", fidelity = "close" }   # minimizes every window that belongs to another app
+
+[action."app.minimize_all_windows"]         # Opt+Cmd+M (D10)
+title    = "Minimize every window of the front app"
+category = "app"
+impl.macos   = { chord = "opt+cmd+m" }
+impl.windows = { builtin = "minimize_app_windows" }
+
+[action."app.switcher"]                     # Cmd+Tab (D01), Shift+Cmd+Tab (D02); session keys: data/catalog/sessions.toml
+title    = "Switch between apps"
+category = "app"
+kind     = "modal"
+aliases  = ["app.switch_next", "app.switch_prev"]
+impl.macos   = { session = "cmd_tab" }
+impl.windows = { session = "alt_tab", fidelity = "approximate" }   # held Alt+Tab; Windows lists windows, not apps
+impl.linux   = { session = "super_tab" }                         # GNOME lists apps, as the Mac does

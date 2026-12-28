@@ -1,0 +1,15 @@
+[package]
+name                   = "samehands-host"
+description            = "What the programs of every system share: reading the settings, recording a shortcut, the on/off switch. No system calls beyond std"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+publish.workspace      = true
+
+[lints]
+workspace = true
+
+[dependencies]
+samehands-core   = { workspace = true }
+samehands-config = { workspace = true }

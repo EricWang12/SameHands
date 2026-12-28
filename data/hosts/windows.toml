@@ -1,0 +1,69 @@
+# data/hosts/windows.toml -- reserved-chord facts for a Windows host (built-in only; facts, not preferences).
+# A wrong row is a data bug fixed here, and every row carries `verified`. Format: docs/config-spec.md §8.4.
+version = 1
+
+[host]
+os             = "windows"
+convention     = "win"
+unassigned_vks = [0xE8, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F]
+
+[[reserved]]
+id         = "win-l-locks"
+level      = "unreachable"
+physical   = "win+l"
+extra_mods = "any"
+when_host  = "lock_enabled"
+reason     = "Windows locks the session before any low-level hook sees the L key"
+verified   = true
+
+[[reserved]]
+id         = "win-l-policy"
+level      = "reserved_unless_mitigated"
+physical   = "win+l"
+extra_mods = "any"
+when_host  = "lock_disabled"
+reason     = "Reachable only while DisableLockWorkstation is set"
+verified   = false
+
+[[reserved]]
+id         = "secure-attention"
+level      = "unreachable"
+physical   = "ctrl+alt+delete"
+extra_mods = "any"
+reason     = "Secure attention sequence; no hook can intercept it"
+verified   = true
+
+[[reserved]]
+id       = "shell-win-chords"
+level    = "os_default"
+physical = "win+*"
+extra_mods = "any"
+reason   = "Windows shell shortcuts"
+verified = true
+
+# ---- OS shortcuts a binding may shadow (os_default: SH4003 info, offer to reassign) ----
+
+[[reserved]]
+id       = "task-manager"
+level    = "os_default"
+physical = "ctrl+shift+escape"
+reason   = "Opens Task Manager"
+source   = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"]
+verified = true
+
+[[reserved]]
+id       = "start-menu"
+level    = "os_default"
+physical = "ctrl+escape"
+reason   = "Opens the Start menu"
+source   = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"]
+verified = true
+
+[[reserved]]
+id         = "window-switcher"
+level      = "os_default"
+physical   = "alt+tab"
+extra_mods = "any"                        # Alt+Shift+Tab steps backwards, Ctrl+Alt+Tab keeps the switcher open
+reason     = "Switches between open windows"
+source     = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"]
+verified   = true

@@ -1,0 +1,45 @@
+[package]
+name                   = "samehands-daemon"
+description            = "samehandsd: the engine program (Windows: supervisor + worker; Linux: a service of the user; macOS: a launch agent)"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+publish.workspace      = true
+
+[lints]
+workspace = true
+
+[features]
+# Test-only (sandbox end-to-end tests). With it, samehandsd parses `--e2e-input`, which runs the
+# daemon so the e2e driver's tagged injections stand in for the physical keyboard (see src/main.rs
+# and crates/samehands-e2e). The default build does not parse the flag. The sandbox kit builds this
+# binary separately (`cargo build -p samehands-daemon --features e2e`) and stages it as
+# samehandsd-e2e.exe, never shipping it.
+e2e = []
+
+[lib]
+name = "samehands_daemon"
+path = "src/lib.rs"
+
+[[bin]]
+name = "samehandsd"
+path = "src/main.rs"
+
+# Test-only: the same daemon, named so it can sit beside the shipping samehandsd.exe in the sandbox
+# staging folder. It exists only with the `e2e` feature; the default build produces samehandsd.exe
+# alone. Both binaries are thin wrappers over the crate's library, so no two targets share a source
+# file.
+[[bin]]
+name              = "samehandsd-e2e"
+path              = "src/bin/samehandsd-e2e.rs"
+required-features = ["e2e"]
+
+[target.'cfg(windows)'.dependencies]
+samehands-win = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+samehands-linux = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+samehands-mac = { workspace = true }

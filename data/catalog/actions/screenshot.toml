@@ -1,0 +1,40 @@
+# data/catalog/actions/screenshot.toml -- action registry: screenshot.*.
+# Built-in layer (format: docs/config-spec.md §3.9; ids: §9.3). M1 sends Snipping Tool keystrokes on Windows;
+# Same Hands' own capture (Mac-style file names and folder) may come in M2 or later.
+# Header comments name the default trigger and its row id in data/profiles/mac.toml.
+version = 1
+
+[action."screenshot.screen_to_file"]        # Shift+Cmd+3 (S01)
+title    = "Screenshot of the whole screen"
+category = "screenshot"
+impl.macos   = { chord = "shift+cmd+3" }
+impl.windows = { chord = "win+printscreen", fidelity = "close" }        # saves to Pictures\Screenshots (the Mac: Desktop)
+impl.linux   = { chord = "shift+printscreen", fidelity = "close" }
+
+[action."screenshot.screen_to_clipboard"]   # Ctrl+Shift+Cmd+3 (S02)
+title    = "Screenshot of the whole screen to the clipboard"
+category = "screenshot"
+impl.macos   = { chord = "ctrl+shift+cmd+3" }
+impl.windows = { chord = "win+printscreen", fidelity = "approximate" }  # also saves a file
+impl.linux   = { chord = "shift+printscreen", fidelity = "approximate" }
+
+[action."screenshot.region_to_file"]        # Shift+Cmd+4 (S03; user decision 7)
+title    = "Screenshot of an area"
+category = "screenshot"
+impl.macos   = { chord = "shift+cmd+4" }
+impl.windows = { chord = "win+shift+s", fidelity = "approximate" }      # clipboard, plus a file if Snipping Tool auto-saves
+impl.linux   = { chord = "printscreen", fidelity = "close" }
+
+[action."screenshot.region_to_clipboard"]   # Ctrl+Shift+Cmd+4 (S04); F13 (KY02, ships switched off)
+title    = "Screenshot of an area to the clipboard"
+category = "screenshot"
+impl.macos   = { chord = "ctrl+shift+cmd+4" }
+impl.windows = { chord = "win+shift+s", fidelity = "close" }
+impl.linux   = { chord = "printscreen", fidelity = "approximate" }
+
+[action."screenshot.toolbar"]               # Shift+Cmd+5 (S07)
+title    = "Screenshot and recording tools"
+category = "screenshot"
+impl.macos   = { chord = "shift+cmd+5" }
+impl.windows = { chord = "win+shift+r", fidelity = "approximate" }      # Snipping Tool region recording; M2: launch Snipping Tool
+impl.linux   = { chord = "printscreen" }

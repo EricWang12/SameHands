@@ -1,0 +1,536 @@
+//! The engine between two keyboards of the kernel: one that a "person" types on, and ours. The tests need
+//! the right to make keyboards, so they only run when asked to:
+//!
+//! ```sh
+//! sudo modprobe -a uinput evdev
+//! sudo -E cargo test -p samehands-linux --test kernel -- --ignored
+//! ```
+#![cfg(target_os = "linux")]
+
+use rustix::fd::OwnedFd;
+use rustix::fs::{Mode, OFlags, open};
+use samehands_config::{AdvisoryFacts, FileKind, HostFacts, SourceFile, compile, with_builtins};
+use samehands_core::{Control, EngineConfig, Os};
+use samehands_linux::keyboards::Keyboard;
+use samehands_linux::reader::{self, Cmd, Count, News, Options, Shared};
+use samehands_linux::sys::{self, BUS_USB, Event, Id, Rights, kind};
+use samehands_linux::translate::Work;
+use samehands_linux::typist::{Told, Typist};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+const A: u16 = 30;
+const C: u16 = 46;
+const LEFT_CTRL: u16 = 29;
+const LEFT_ALT: u16 = 56;
+const LEFT_META: u16 = 125;
+const CAPS_LOCK: u16 = 58;
+
+/// Every test here sees the keyboards of the others.
+fn alone() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn wait_for<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(2) {
+        if let Some(found) = look() {
+            return found;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("waited in vain: {what}");
+}
+
+/// `/dev/input/event7` for `input12`.
+fn node(device: &str) -> PathBuf {
+    let folder = PathBuf::from("/sys/class/input").join(device);
+    let name = wait_for("the device's file", || {
+        let mut names = std::fs::read_dir(&folder).ok()?.flatten().map(|e| e.file_name());
+        names.find(|n| n.to_string_lossy().starts_with("event"))
+    });
+    let path = PathBuf::from("/dev/input").join(name);
+    wait_for("the device's file", || path.exists().then_some(()));
+    path
+}
+
+/// A keyboard on the desk.
+struct Desk {
+    fd: OwnedFd,
+    path: PathBuf,
+}
+
+impl Desk {
+    fn new(name: &str) -> Desk {
+        Desk::with(name, &[])
+    }
+
+    fn with(name: &str, more: &[(u16, Vec<u16>)]) -> Desk {
+        let fd = open("/dev/uinput", OFlags::RDWR | OFlags::NONBLOCK, Mode::empty()).unwrap();
+        let mut events =
+            vec![(kind::KEY, (1..=248).collect()), (kind::LED, vec![0, 1, 2]), (kind::REP, vec![])];
+        events.extend_from_slice(more);
+        sys::create(&fd, name, Id { bus: BUS_USB, vendor: 1, product: 2, version: 3 }, &events).unwrap();
+        let path = node(&sys::created_as(&fd).unwrap());
+        Desk { fd, path }
+    }
+
+    fn key(&self, code: u16, value: i32) {
+        sys::write(&self.fd, &[Event::new(kind::KEY, code, value)]).unwrap();
+    }
+
+    fn tap(&self, code: u16) {
+        self.key(code, 1);
+        self.key(code, 0);
+    }
+}
+
+/// Reads a device like the desktop does.
+struct Screen(OwnedFd);
+
+impl Screen {
+    fn of(path: &PathBuf) -> Screen {
+        Screen(open(path, OFlags::RDWR | OFlags::NONBLOCK, Mode::empty()).unwrap())
+    }
+
+    fn events(&self) -> Vec<Event> {
+        let mut buf = [0; sys::EVENT_SIZE * 256];
+        let n = rustix::io::read(&self.0, &mut buf).unwrap_or(0);
+        buf[..n].as_chunks().0.iter().map(Event::from_bytes).filter(|e| e.kind != kind::SYN).collect()
+    }
+
+    /// The keys that arrive until `n` of them are there, such as `+30 -30`.
+    fn keys(&self, n: usize) -> String {
+        let mut all = Vec::new();
+        let start = Instant::now();
+        while all.len() < n && start.elapsed() < Duration::from_secs(2) {
+            all.extend(self.events().into_iter().filter(|e| e.kind == kind::KEY));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        text(&all)
+    }
+
+    /// Nothing arrives.
+    fn stays_empty(&self) {
+        std::thread::sleep(Duration::from_millis(80));
+        assert_eq!(self.events(), []);
+    }
+}
+
+fn text(events: &[Event]) -> String {
+    let sign = |v: i32| ["-", "+", "*"][v as usize];
+    events.iter().map(|e| format!("{}{}", sign(e.value), e.code)).collect::<Vec<_>>().join(" ")
+}
+
+struct Program {
+    shared: Arc<Shared>,
+    /// What the desktop gets from us.
+    screen: Screen,
+    news: Receiver<News>,
+    told: Receiver<Told>,
+    work: Sender<Work>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        self.shared.send(Cmd::End);
+        let _ = self.threads.remove(0).join();
+        let _ = self.work.send(Work::End);
+        let _ = self.threads.remove(0).join();
+    }
+}
+
+fn config(settings: &str) -> Arc<EngineConfig> {
+    let files = with_builtins(vec![SourceFile::new("samehands.toml", FileKind::User, settings)]);
+    compile(&files, &HostFacts::on(Os::Linux), &AdvisoryFacts::default(), 1, false).config
+}
+
+impl Program {
+    fn start(settings: &str) -> Program {
+        let rights = Rights::put_away().unwrap();
+        let typist = Typist::new(rights, false).unwrap();
+        let screen = Screen::of(&node(&typist.device().unwrap()));
+        let shared = Shared::new().unwrap();
+        let ((work, todo), (tell, news), (tell2, told)) = (channel(), channel(), channel());
+        let options = Options { any: true, settle_ms: 0 };
+        let tell = move |n| drop(tell.send(n));
+        let keys =
+            reader::start(shared.clone(), config(settings), rights, &typist, work.clone(), options, tell)
+                .unwrap();
+        let types = typist.start(todo, move |t| drop(tell2.send(t))).unwrap();
+        Program { shared, screen, news, told, work, threads: vec![keys, types] }
+    }
+
+    fn take(&self) {
+        self.shared.send(Cmd::Take(true));
+    }
+
+    /// Wait until the keyboards are like this.
+    fn keyboards(&self, are: impl Fn(&Count) -> bool) -> Count {
+        loop {
+            let news =
+                self.news.recv_timeout(Duration::from_secs(2)).expect("the keyboards are never like that");
+            if let News::Keyboards(c) = news
+                && are(&c)
+            {
+                return c;
+            }
+        }
+    }
+
+    /// Wait until so many keyboards are ours.
+    fn has(&self, n: usize) -> Count {
+        self.keyboards(|c| c.taken == n)
+    }
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn what_is_typed_arrives_changed_and_only_from_us() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.keyboards(|c| c.found == 1);
+    let original = Screen::of(&desk.path);
+    desk.tap(A);
+    assert_eq!(original.keys(2), "+30 -30", "nobody took it yet");
+    program.take();
+    program.has(1);
+    desk.key(LEFT_META, 1);
+    desk.tap(C);
+    desk.key(LEFT_META, 0);
+    assert_eq!(
+        program.screen.keys(4),
+        "+97 +46 -46 -97",
+        "⌘C is Ctrl+C, and the first letter is not typed twice"
+    );
+    original.stays_empty();
+    drop(program);
+    desk.tap(A);
+    assert_eq!(original.keys(2), "+30 -30", "the keyboard is as it was before");
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn it_waits_until_no_key_is_down() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.keyboards(|c| c.found == 1);
+    let original = Screen::of(&desk.path);
+    desk.key(LEFT_CTRL, 1);
+    program.take();
+    std::thread::sleep(Duration::from_millis(50));
+    desk.tap(C);
+    desk.key(LEFT_CTRL, 0);
+    assert_eq!(original.keys(4), "+29 +46 -46 -29", "who saw a key go down sees it come up");
+    program.has(1);
+    desk.tap(A);
+    assert_eq!(program.screen.keys(2), "+30 -30");
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn letting_go_brings_up_what_is_down() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    desk.key(LEFT_META, 1);
+    desk.key(A, 1);
+    // A key without a rule.
+    desk.key(225, 1);
+    assert_eq!(program.screen.keys(3), "+97 +30 +225");
+    program.shared.send(Cmd::Take(false));
+    program.has(0);
+    assert_eq!(program.screen.keys(3), "-30 -97 -225");
+    // It also lets go when nobody is there, and one more key would wake the screen.
+    program.screen.stays_empty();
+}
+
+/// The kernel keeps 64 events for a program that reads a keyboard. What does not fit is lost.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_long_macro_arrives_whole() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let steps = ["\"linux:a\""; 60].join(", ");
+    let program = Program::start(&format!("version = 1\n[bind]\nf5 = {{ seq = [{steps}] }}\n"));
+    program.take();
+    program.has(1);
+    desk.tap(63);
+    assert_eq!(program.screen.keys(120), ["+30 -30"; 60].join(" "));
+}
+
+/// GNOME can believe that a modifier is down long after it came up, and only its own key takes that back.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn who_asks_for_it_gets_every_modifier_up_in_the_desktop_as_well() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    // The key in between means nothing. Without it, Super alone would open the overview.
+    let all = [29, 42, 54, 56, 97, 100, 125, 126].map(|k| format!("+{k} +240 -240 -{k}")).join(" ");
+    let (shifts, esc) = ([42, 54], 1);
+    shifts.iter().for_each(|k| desk.key(*k, 1));
+    desk.tap(esc);
+    let typed = program.screen.keys(2 + 2 + 2 + 32);
+    assert!(typed.ends_with(&all), "the panic chord: {typed}");
+    shifts.iter().for_each(|k| desk.key(*k, 0));
+    program.shared.send(Cmd::LetGo);
+    assert_eq!(program.screen.keys(32), all, "the menu");
+    program.screen.stays_empty();
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn keyboards_come_and_go() {
+    let _alone = alone();
+    let program = Program::start("version = 1\n");
+    program.take();
+    let first = Desk::new("first");
+    program.has(1);
+    let second = Desk::new("second");
+    assert_eq!(program.has(2), Count { found: 2, taken: 2, busy: false, refused: false });
+    // Shift of one keyboard counts for the other.
+    first.key(42, 1);
+    second.tap(A);
+    first.key(42, 0);
+    assert_eq!(program.screen.keys(4), "+42 +30 -30 -42");
+    second.key(LEFT_META, 1);
+    assert_eq!(program.screen.keys(1), "+97");
+    drop(second);
+    assert_eq!(program.screen.keys(1), "-97", "unplugged with a key down");
+    program.has(1);
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_keyboard_that_another_program_has_is_taken_later() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let other = Screen::of(&desk.path);
+    sys::grab(&other.0, true).unwrap();
+    let program = Program::start("version = 1\n");
+    program.take();
+    let count = program.keyboards(|c| c.busy);
+    assert_eq!(count, Count { found: 1, taken: 0, busy: true, refused: false });
+    sys::grab(&other.0, false).unwrap();
+    assert!(!program.has(1).busy);
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn the_lights_follow_the_desktop() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    desk.tap(CAPS_LOCK);
+    assert_eq!(program.screen.keys(2), "+58 -58");
+    sys::write(&program.screen.0, &[Event::new(kind::LED, sys::LED_CAPS_LOCK, 1)]).unwrap();
+    wait_for("the light", || program.shared.light(sys::LED_CAPS_LOCK).then_some(()));
+    assert!(!program.shared.light(sys::LED_NUM_LOCK));
+    sys::write(&program.screen.0, &[Event::new(kind::LED, sys::LED_CAPS_LOCK, 0)]).unwrap();
+    wait_for("no light", || (!program.shared.light(sys::LED_CAPS_LOCK)).then_some(()));
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn keys_that_are_recorded_reach_nobody_else() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    let (to, recorded) = channel();
+    desk.key(LEFT_META, 1);
+    assert_eq!(program.screen.keys(1), "+97");
+    program.shared.send(Cmd::Record(to));
+    assert_eq!(program.screen.keys(1), "-97", "nothing stays down");
+    desk.tap(A);
+    let key = || recorded.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!([key(), key()], [(A, false), (A, true)]);
+    drop(recorded);
+    desk.key(LEFT_META, 0);
+    desk.tap(A);
+    assert_eq!(program.screen.keys(2), "+30 -30");
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn the_pointer_in_a_keyboard_goes_on() {
+    let _alone = alone();
+    let more = [(kind::REL, vec![0, 1, 8]), (kind::KEY, vec![0x110, 0x111])];
+    let desk = Desk::with("both in one", &more);
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    let before: Vec<_> = samehands_linux::keyboards::devices();
+    sys::write(&desk.fd, &[Event::new(kind::REL, 0, 5), Event::new(kind::REL, 1, -3)]).unwrap();
+    let path = wait_for("our pointer", || {
+        samehands_linux::keyboards::devices().into_iter().find(|d| !before.contains(d))
+    });
+    let pointer = Screen::of(&path);
+    sys::write(&desk.fd, &[Event::new(kind::REL, 0, 7)]).unwrap();
+    sys::write(&desk.fd, &[Event::new(kind::KEY, 0x110, 1)]).unwrap();
+    desk.tap(A);
+    let mut seen = Vec::new();
+    wait_for("the pointer", || {
+        seen.extend(pointer.events().iter().map(|e| (e.kind, e.code, e.value)));
+        (seen == [(kind::REL, 0, 7), (kind::KEY, 0x110, 1)]).then_some(())
+    });
+    assert_eq!(program.screen.keys(2), "+30 -30");
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn calls_come_after_the_keys_before_them() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    // ⌘Q quits the app.
+    desk.key(LEFT_META, 1);
+    desk.tap(16);
+    desk.key(LEFT_META, 0);
+    match program.told.recv_timeout(Duration::from_secs(2)).unwrap() {
+        Told::Call(c) => assert_eq!(format!("{c:?}"), "App(Quit)"),
+        Told::Notice(n) => panic!("{n}"),
+    }
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_held_key_repeats_as_the_desktop_wants() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    let before = sys::repeat(&Screen::of(&desk.path).0).unwrap();
+    program.shared.send(Cmd::Repeat([200, 40]));
+    program.take();
+    program.has(1);
+    let now = || sys::repeat(&Screen::of(&desk.path).0).unwrap();
+    assert_eq!(now(), [200, 40]);
+    program.shared.send(Cmd::Repeat([300, 50]));
+    wait_for("the new speed", || (now() == [300, 50]).then_some(()));
+    drop(program);
+    assert_eq!(now(), before);
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn the_panic_chord_stops_and_starts_it() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    program.shared.send(Cmd::Control(Control::TogglePause));
+    let mode = loop {
+        if let News::Mode(m) = program.news.recv_timeout(Duration::from_secs(2)).unwrap() {
+            break m;
+        }
+    };
+    assert_ne!(mode, samehands_core::RunMode::Active);
+    desk.tap(A);
+    assert_eq!(program.screen.keys(2), "+30 -30");
+}
+
+/// More events than the kernel keeps for a reader.
+fn flood(desk: &Desk) {
+    (0..400).for_each(|_| desk.tap(A));
+}
+
+fn keys(keyboard: &mut Keyboard) -> String {
+    let mut events = Vec::new();
+    keyboard.read(&mut events).unwrap();
+    text(&events.into_iter().filter(|e| e.kind == kind::KEY).collect::<Vec<_>>())
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn after_lost_events_the_keys_are_what_they_are() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let mut keyboard = Keyboard::open(&desk.path, &Rights::put_away().unwrap(), true).unwrap().unwrap();
+    assert!(keyboard.take().unwrap());
+    desk.key(LEFT_META, 1);
+    assert_eq!(keys(&mut keyboard), "+125");
+    desk.key(C, 1);
+    flood(&desk);
+    desk.key(LEFT_META, 0);
+    desk.key(LEFT_ALT, 1);
+    // What the kernel still has is told as it was, and before it what is missing in between.
+    let told = keys(&mut keyboard);
+    assert!(told.ends_with(" -125 +56"), "{told}");
+    let mut down = Vec::from([LEFT_META.to_string()]);
+    for key in told.split(' ') {
+        match key.split_at(1) {
+            ("+", code) => down.push(code.into()),
+            (_, code) => drop(down.remove(down.iter().position(|d| d == code).expect(&told))),
+        }
+    }
+    assert_eq!(down, ["46", "56"], "{told}");
+    desk.key(C, 0);
+    assert_eq!(keys(&mut keyboard), "-46");
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn what_happened_before_does_not_count() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let mut keyboard = Keyboard::open(&desk.path, &Rights::put_away().unwrap(), true).unwrap().unwrap();
+    flood(&desk);
+    assert!(keyboard.take().unwrap());
+    desk.key(LEFT_META, 1);
+    desk.key(C, 1);
+    assert_eq!(keys(&mut keyboard), "+125 +46");
+}
+
+/// Not a test of speed, but of a mistake that makes typing slow.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_key_takes_no_time() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    let mut times = Vec::new();
+    for _ in 0..200 {
+        let start = Instant::now();
+        desk.key(A, 1);
+        while program.screen.events().is_empty() {
+            std::hint::spin_loop();
+        }
+        times.push(start.elapsed());
+        desk.key(A, 0);
+        while program.screen.events().is_empty() {
+            std::hint::spin_loop();
+        }
+    }
+    times.sort();
+    eprintln!("half of the keys: under {:?}, 99 of 100: under {:?}", times[100], times[198]);
+    assert!(times[100] < Duration::from_millis(5), "{:?}", times[100]);
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn an_answer_shows_that_the_thread_lives() {
+    let _alone = alone();
+    let program = Program::start("version = 1\n");
+    program.shared.send(Cmd::Ping(12345));
+    wait_for("the answer", || (program.shared.pong.load(Ordering::Acquire) == 12345).then_some(()));
+}

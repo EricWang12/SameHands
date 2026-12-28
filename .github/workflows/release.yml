@@ -1,0 +1,41 @@
+# Push a tag such as v0.1.0: this builds the downloads for Windows and Ubuntu and puts them in a draft release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - name: The tag is the version
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json).packages | Where-Object name -eq 'samehands-cli' | ForEach-Object version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME, version $version" }
+      - run: cargo xtask ci
+      - run: scripts/package.ps1
+        shell: pwsh
+      - name: Draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item target/package/*.zip, target/package/*.sha256) --draft --verify-tag --title "Same Hands $env:GITHUB_REF_NAME" --notes-file CHANGELOG.md
+
+  ubuntu:
+    needs: package
+    runs-on: ubuntu-24.04   # the oldest one that it is for
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo xtask ci
+      - run: packaging/linux/build-deb.sh
+      - name: Into the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" target/package/*.deb target/package/*.deb.sha256

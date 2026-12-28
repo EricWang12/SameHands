@@ -1,0 +1,329 @@
+# data/profiles/mac.toml -- the built-in "mac" shortcut profile.
+# Layer = builtin (tier 0; `protect = true` rows rank in tier 2). SAME schema as the user's samehands.toml:
+# copy any row into samehands.toml to change it, set it to "unbind"/"block", or switch it off by id with
+# [rows] disable = ["<id>"]. `samehands data dump <dir>` writes this file out. Every row's `source` names where
+# the Mac meaning of the chord is documented; how each action runs on Windows lives in data/catalog/actions/.
+version = 1
+
+[profile]
+id         = "mac"
+title      = "macOS shortcut conventions"
+convention = "mac"                        # triggers use Mac notation: cmd, opt, ctrl, shift, fn, win
+
+[profile.unbound]                         # chords no row claims (compiled into per-context fallback tables)
+cmd       = "translate"                   # Windows: Cmd arrives as Right Ctrl, so Cmd+K passes natively as Ctrl+K
+opt       = "translate"                   # Windows: Option arrives as Alt, so Option+K passes as Alt+K
+ctrl      = "translate"                   # Windows: Control is native, so Control+K passes as Ctrl+K
+fn        = "translate"                   # Fn is invisible on this keyboard without a driver (SH6003)
+win       = "passthrough"                 # the real Windows key: Win+K passes natively ("passthrough" | "block")
+ambiguous = "block"                       # chords holding Control AND Cmd (would hit Win+Ctrl shell shortcuts)
+
+[bind]
+# ---- Editing and clipboard ------------------------------------------------------------------------------
+"cmd+x"           = { action = "edit.cut", id = "A01", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+c"           = { action = "edit.copy", id = "A02", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+v"           = { action = "edit.paste", id = "A03", source = ["https://support.apple.com/en-us/102650"] }
+"opt+shift+cmd+v" = { action = "edit.paste_plain", id = "A04", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+z"           = { action = "edit.undo", id = "A05", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+z"     = { action = "edit.redo", id = "A06", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+a"           = { action = "edit.select_all", id = "A07", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+f"           = { action = "edit.find", id = "A08", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+g"           = { action = "edit.find_next", id = "A09", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+g"     = { action = "edit.find_prev", id = "A10", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+s"           = { action = "doc.save", id = "A11", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+s"     = { action = "doc.save_as", id = "A12", source = ["https://support.apple.com/en-us/102650"] }   # Save As (user decision 7)
+"cmd+o"           = { action = "doc.open", id = "A13", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+n"           = { action = "doc.new", id = "A14", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+p"           = { action = "doc.print", id = "A15", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+b"           = { action = "format.bold", id = "A17a", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+i"           = { action = "format.italic", id = "A17b", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+u"           = { action = "format.underline", id = "A17c", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+k"           = { action = "format.insert_link", id = "A18", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+,"           = { action = "app.settings", id = "A19", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+="           = { action = "view.zoom_in", id = "A20a", source = ["https://support.google.com/chrome/answer/157179"] }
+"shift+cmd+="     = { action = "view.zoom_in", id = "A20b", source = ["https://support.google.com/chrome/answer/157179"] }
+"cmd+-"           = { action = "view.zoom_out", id = "A20c", source = ["https://support.google.com/chrome/answer/157179"] }
+"cmd+0"           = { action = "view.zoom_reset", id = "A20d", source = ["https://support.google.com/chrome/answer/157179"] }
+"cmd+."           = { action = "edit.cancel", id = "A21", source = ["https://developer.apple.com/design/human-interface-guidelines/keyboards"] }
+"cmd+l"           = { action = "nav.address_bar", id = "W12", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac", "https://support.google.com/chrome/answer/157179"] }
+
+# ---- Tabs -------------------------------------------------------------------------------------------------
+"cmd+t"           = { action = "tab.new", id = "A16", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+["     = { action = "tab.prev", id = "A29a", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"shift+cmd+]"     = { action = "tab.next", id = "A29b", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+1"           = { action = "tab.select_1", id = "A30a", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+2"           = { action = "tab.select_2", id = "A30b", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+3"           = { action = "tab.select_3", id = "A30c", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+4"           = { action = "tab.select_4", id = "A30d", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+5"           = { action = "tab.select_5", id = "A30e", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+6"           = { action = "tab.select_6", id = "A30f", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+7"           = { action = "tab.select_7", id = "A30g", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+8"           = { action = "tab.select_8", id = "A30h", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+9"           = { action = "tab.select_last", id = "A31", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+
+# ---- Text navigation, selection and deletion -------------------------------------------------------------
+"cmd+left"        = { action = "text.line_start", id = "B01", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+right"       = { action = "text.line_end", id = "B02", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+left"  = { action = "text.select_to_line_start", id = "B03", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+right" = { action = "text.select_to_line_end", id = "B04", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+up"          = { action = "text.doc_start", id = "B05", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+down"        = { action = "text.doc_end", id = "B06", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+up"    = { action = "text.select_to_doc_start", id = "B07", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+down"  = { action = "text.select_to_doc_end", id = "B08", source = ["https://support.apple.com/en-us/102650"] }
+"opt+left"        = { action = "text.word_left", id = "B09", source = ["https://support.apple.com/en-us/102650"] }
+"opt+right"       = { action = "text.word_right", id = "B10", source = ["https://support.apple.com/en-us/102650"] }
+"opt+shift+left"  = { action = "text.select_word_left", id = "B11a", source = ["https://support.apple.com/en-us/102650"] }
+"opt+shift+right" = { action = "text.select_word_right", id = "B11b", source = ["https://support.apple.com/en-us/102650"] }
+"opt+up"          = { action = "text.paragraph_start", id = "B12", source = ["https://support.apple.com/guide/pages/keyboard-shortcuts-tanc0ffef022/mac"] }
+"opt+down"        = { action = "text.paragraph_end", id = "B13", source = ["https://support.apple.com/guide/pages/keyboard-shortcuts-tanc0ffef022/mac"] }
+"opt+shift+up"    = { action = "text.select_to_paragraph_start", id = "B14a", source = ["https://support.apple.com/en-us/102650"] }
+"opt+shift+down"  = { action = "text.select_to_paragraph_end", id = "B14b", source = ["https://support.apple.com/en-us/102650"] }
+"opt+backspace"   = { action = "text.delete_word_back", id = "B15", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+backspace"   = { action = "text.delete_to_line_start", id = "B16", note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+"opt+forwarddelete" = { action = "text.delete_word_forward", id = "B17", note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+# B18 ships off: macOS has no system default for Cmd+Forward Delete (only some editors bind it), and outside a
+# text field its Shift+End then Delete would delete the selected files, mail or cells. [rows] enable = ["B18"].
+"cmd+forwarddelete" = { action = "text.delete_to_line_end", id = "B18", enabled = false, note = "no macOS system default; some editors bind it" }
+
+# ---- Emacs-style Control keys (Mac text-field conventions) -----------------------------------------------
+# Physical Control moves, selects and deletes as in a Mac text field. Every row is tagged "emacs": drop them all
+# with [profile] disable_tags = ["emacs"]. Terminals, console windows, Emacs and the Vim GUIs keep a literal Control
+# key (group `literal-control`, T24 rows below).
+"ctrl+a"       = { action = "text.line_start", id = "C01", tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+e"       = { action = "text.line_end", id = "C02", tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+f"       = { action = "text.char_right", id = "C03", tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+b"       = { action = "text.char_left", id = "C04", tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+n"       = { action = "text.line_down", id = "C05", tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+p"       = { action = "text.line_up", id = "C06", tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+shift+a" = { action = "text.select_to_line_start", id = "C14a", tags = ["emacs"], note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+"ctrl+shift+e" = { action = "text.select_to_line_end", id = "C14b", tags = ["emacs"], note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+"ctrl+shift+f" = { action = "text.select_char_right", id = "C14c", tags = ["emacs"], note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+"ctrl+shift+b" = { action = "text.select_char_left", id = "C14d", tags = ["emacs"], note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+"ctrl+shift+n" = { action = "text.select_line_down", id = "C14e", tags = ["emacs"], note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+"ctrl+shift+p" = { action = "text.select_line_up", id = "C14f", tags = ["emacs"], note = "provenance gap P1: Cocoa text default, no allow-listed page found" }
+# Offered, off by default: outside a text field the Delete, Backspace and Shift+End, Delete they send would delete
+# the selected files, mail, cells or slides, and C11's Shift+Enter is not a line break everywhere (Excel commits the
+# cell, a web form may submit); Same Hands cannot see where the focus is until M3. Switch them on with
+# [rows] enable = ["C07", "C08", "C09", "C11"] in samehands.toml (File Explorer and the desktop still swallow Ctrl+D
+# and Ctrl+K: X23, X24).
+"ctrl+d"       = { action = "text.delete_char_right", id = "C07", enabled = false, tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+h"       = { action = "text.delete_char_left", id = "C08", enabled = false, tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+k"       = { action = "text.kill_to_line_end", id = "C09", enabled = false, tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+o"       = { action = "text.open_line", id = "C11", enabled = false, tags = ["emacs"], source = ["https://support.apple.com/en-us/102650"] }
+
+# ---- App and window management ---------------------------------------------------------------------------
+"cmd+tab"         = { action = "app.switcher", id = "D01", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+tab"   = { action = "app.switcher", id = "D02", source = ["https://developer.apple.com/design/human-interface-guidelines/keyboards"] }   # same session; native Shift reverses
+"cmd+`"           = { action = "window.cycle_app_windows", id = "D04", source = ["https://support.apple.com/en-us/102650"] }   # VS Code's terminal stays on Control+` (as on the Mac)
+"shift+cmd+`"     = { action = "window.cycle_app_windows_reverse", id = "D05", source = ["https://developer.apple.com/design/human-interface-guidelines/keyboards"] }
+"cmd+q"           = { action = "app.quit", id = "D06", source = ["https://support.apple.com/en-us/102650"] }
+"opt+cmd+w"       = { action = "window.close_all_of_app", id = "D07", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+w"           = { action = "window.close", id = "D08", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+m"           = { action = "window.minimize", id = "D09", source = ["https://support.apple.com/en-us/102650"] }
+"opt+cmd+m"       = { action = "app.minimize_all_windows", id = "D10", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+h"           = { action = "app.hide", id = "D11", source = ["https://support.apple.com/en-us/102650"] }
+"opt+cmd+h"       = { action = "app.hide_others", id = "D12", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+cmd+f"      = { action = "window.toggle_fullscreen", id = "D13", source = ["https://support.apple.com/en-us/102650"] }
+"opt+cmd+escape"  = { action = "system.force_quit", id = "D14", source = ["https://support.apple.com/en-us/102650"] }
+
+# ---- System ----------------------------------------------------------------------------------------------
+"ctrl+cmd+q"      = { action = "system.lock_screen", id = "E01", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+up"         = { action = "desktop.mission_control", id = "E04", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+down"       = { action = "desktop.app_expose", id = "E05", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+left"       = { action = "desktop.space_left", id = "E06", source = ["https://support.apple.com/guide/mac-help/mh14112/mac"] }
+"ctrl+right"      = { action = "desktop.space_right", id = "E07", source = ["https://support.apple.com/guide/mac-help/mh14112/mac"] }
+"cmd+f3"          = { action = "desktop.show_desktop", id = "E09", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+space"      = { action = "input.switch_language_previous", id = "E11", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+opt+space"  = { action = "input.switch_language", id = "E12", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+cmd+space"  = { action = "input.emoji_picker", id = "E15", source = ["https://support.apple.com/en-us/102650"] }
+"ctrl+escape"     = { action = "system.start_menu", id = "E17", only = ["windows"], source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+# No rows for the other Esc chords: Esc with Cmd or Option held reaches the app as plain Esc and closes what is in
+# front (engine rule, design §4.9). Start is on the Windows key and Control+Esc; Force Quit is Option+Cmd+Esc (D14).
+
+# ---- Screenshots (keystrokes in M1) ----------------------------------------------------------------------
+"shift+cmd+3"      = { action = "screenshot.screen_to_file", id = "S01", source = ["https://support.apple.com/en-us/102646"] }
+"ctrl+shift+cmd+3" = { action = "screenshot.screen_to_clipboard", id = "S02", source = ["https://support.apple.com/en-us/102646"] }
+"shift+cmd+4"      = { action = "screenshot.region_to_file", id = "S03", source = ["https://support.apple.com/en-us/102646"] }   # Win+Shift+S
+"ctrl+shift+cmd+4" = { action = "screenshot.region_to_clipboard", id = "S04", source = ["https://support.apple.com/en-us/102646"] }
+"shift+cmd+5"      = { action = "screenshot.toolbar", id = "S07", source = ["https://support.apple.com/en-us/102646"] }
+
+# ---- Keys --------------------------------------------------------------------------------------------------
+"numlock" = { action = "keypad.clear", id = "KY13", source = ["https://learn.microsoft.com/windows/win32/inputdev/about-keyboard-input"] }   # Apple keypad "clear" = HID Num Lock
+# Offered, off by default: switch on with [rows] enable = ["KY02", "KY05"] in samehands.toml.
+"f13" = { action = "screenshot.region_to_clipboard", id = "KY02", enabled = false, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"f16" = { action = "media.mute", id = "KY05", enabled = false, source = ["https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes"] }
+
+# ---- Decision 3: Cmd+Space, encoded once for both OSes ----------------------------------------------------
+[bind."cmd+space"]
+action = "launcher.open"                  # macOS: Spotlight (lowers to Identity there)
+id     = "E10"
+source = ["https://support.apple.com/en-us/102650"]
+[bind."cmd+space".on.windows]
+action = "input.switch_language"          # Windows: held Win+Space session (session win_space)
+
+[bind."shift+cmd+space"]
+action = "input.switch_language"          # the same session started with Shift held = backward
+only   = ["windows"]                      # macOS keeps its own meaning for this chord
+id     = "E10b"
+source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"]
+
+# ---- Terminals (every member of group `terminals`, including apps the user adds) --------------------------
+[group.terminals.unbound]
+cmd = "block"                             # F1t: unlisted Cmd chords are swallowed, never sent as control characters
+
+[group.terminals.bind."ctrl+c"]
+action  = "passthrough"                   # physical Control+C stays SIGINT
+protect = true                            # a user's GLOBAL ctrl+c binding does not apply here (SH4005 if overridden)
+source  = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"]
+
+# ---- Terminals inside other apps (VS Code, Cursor, Orca, Claude, ChatGPT) --------------------------------------
+# Cmd alone does nothing there either, except for the keys the app acts on itself before its terminal sees them.
+# With Shift or Option as well such a terminal types nothing, so those chords are all the app's, but for four.
+[group.app-terminals.unbound]
+"shift+cmd"     = "translate"
+"opt+cmd"       = "translate"
+"opt+shift+cmd" = "translate"
+
+[group.app-terminals.bind]
+"shift+cmd+2"         = { action = "block", id = "T25a" }   # would type Ctrl+@
+"shift+cmd+6"         = { action = "block", id = "T25b" }   # Ctrl+^
+"shift+cmd+-"         = { action = "block", id = "T25c" }   # Ctrl+_
+"shift+cmd+backspace" = { action = "block", id = "T25d" }   # Ctrl+H
+
+# Its commands that "skip the shell": find, panel, Cmd+K chords, Quick Open, editor groups.
+[app.vscode-terminal.bind]
+"cmd+f"       = { action = "passthrough", id = "T26a", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+j"       = { action = "passthrough", id = "T26b", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+k"       = { action = "passthrough", id = "T26c", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+p"       = { action = "passthrough", id = "T26d", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+1"       = { action = "passthrough", id = "T26e", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+2"       = { action = "passthrough", id = "T26f", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+3"       = { action = "passthrough", id = "T26g", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+4"       = { action = "passthrough", id = "T26h", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+5"       = { action = "passthrough", id = "T26i", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+6"       = { action = "passthrough", id = "T26j", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+7"       = { action = "passthrough", id = "T26k", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+8"       = { action = "passthrough", id = "T26l", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+"cmd+9"       = { action = "passthrough", id = "T26m", source = ["https://code.visualstudio.com/docs/terminal/advanced"] }
+
+# The same and its own: chat (Cmd+L), new agent (Cmd+N).
+[app.cursor-terminal.bind]
+"cmd+f"       = { action = "passthrough", id = "T27a", note = "tried in Cursor 3.27" }
+"cmd+j"       = { action = "passthrough", id = "T27b", note = "tried in Cursor 3.27" }
+"cmd+k"       = { action = "passthrough", id = "T27c", note = "tried in Cursor 3.27" }
+"cmd+l"       = { action = "passthrough", id = "T27d", note = "tried in Cursor 3.27" }
+"cmd+n"       = { action = "passthrough", id = "T27e", note = "tried in Cursor 3.27" }
+"cmd+p"       = { action = "passthrough", id = "T27f", note = "tried in Cursor 3.27" }
+"cmd+1"       = { action = "passthrough", id = "T27g", note = "tried in Cursor 3.27" }
+"cmd+2"       = { action = "passthrough", id = "T27h", note = "tried in Cursor 3.27" }
+"cmd+3"       = { action = "passthrough", id = "T27i", note = "tried in Cursor 3.27" }
+"cmd+4"       = { action = "passthrough", id = "T27j", note = "tried in Cursor 3.27" }
+"cmd+5"       = { action = "passthrough", id = "T27k", note = "tried in Cursor 3.27" }
+"cmd+6"       = { action = "passthrough", id = "T27l", note = "tried in Cursor 3.27" }
+"cmd+7"       = { action = "passthrough", id = "T27m", note = "tried in Cursor 3.27" }
+"cmd+8"       = { action = "passthrough", id = "T27n", note = "tried in Cursor 3.27" }
+"cmd+9"       = { action = "passthrough", id = "T27o", note = "tried in Cursor 3.27" }
+
+# Its shortcuts that go before the terminal's. Cmd+B is one as well, but not for those who gave Ctrl+B to tmux.
+[app.orca-terminal.bind]
+"cmd+e"       = { action = "passthrough", id = "T28a", note = "default shortcuts of Orca 1.4" }
+"cmd+f"       = { action = "passthrough", id = "T28b", note = "default shortcuts of Orca 1.4" }
+"cmd+k"       = { action = "passthrough", id = "T28c", note = "default shortcuts of Orca 1.4" }
+"cmd+l"       = { action = "passthrough", id = "T28d", note = "default shortcuts of Orca 1.4" }
+"cmd+n"       = { action = "passthrough", id = "T28e", note = "default shortcuts of Orca 1.4" }
+"cmd+p"       = { action = "passthrough", id = "T28f", note = "default shortcuts of Orca 1.4" }
+"cmd+t"       = { action = "passthrough", id = "T28g", note = "default shortcuts of Orca 1.4" }
+"cmd+w"       = { action = "passthrough", id = "T28h", note = "default shortcuts of Orca 1.4" }
+"cmd+["       = { action = "passthrough", id = "T28i", note = "default shortcuts of Orca 1.4" }
+"cmd+]"       = { action = "passthrough", id = "T28j", note = "default shortcuts of Orca 1.4" }
+"shift+cmd+[" = { action = "passthrough", id = "T28k", note = "default shortcuts of Orca 1.4" }
+"shift+cmd+]" = { action = "passthrough", id = "T28l", note = "default shortcuts of Orca 1.4" }
+"cmd+1"       = { action = "passthrough", id = "T28m", note = "default shortcuts of Orca 1.4" }
+"cmd+2"       = { action = "passthrough", id = "T28n", note = "default shortcuts of Orca 1.4" }
+"cmd+3"       = { action = "passthrough", id = "T28o", note = "default shortcuts of Orca 1.4" }
+"cmd+4"       = { action = "passthrough", id = "T28p", note = "default shortcuts of Orca 1.4" }
+"cmd+5"       = { action = "passthrough", id = "T28q", note = "default shortcuts of Orca 1.4" }
+"cmd+6"       = { action = "passthrough", id = "T28r", note = "default shortcuts of Orca 1.4" }
+"cmd+7"       = { action = "passthrough", id = "T28s", note = "default shortcuts of Orca 1.4" }
+"cmd+8"       = { action = "passthrough", id = "T28t", note = "default shortcuts of Orca 1.4" }
+"cmd+9"       = { action = "passthrough", id = "T28u", note = "default shortcuts of Orca 1.4" }
+
+# ---- Literal Control (every member of group `literal-control`, including apps the user adds) -------------------
+# Members: every terminal (those inside other apps too), Emacs, gVim, Neovim Qt and Neovide. Control stays a literal
+# Control key there, as in the Mac's Terminal, Emacs and MacVim: the shell or the program gets Ctrl+A, Ctrl+K ...
+# unchanged, so none of the Emacs rows above (C01-C14f, on or off) applies. A terminal you add to `terminals` keeps a
+# literal Control once you add it to `literal-control` too.
+[group.literal-control.bind]
+"ctrl+a"       = { action = "passthrough", id = "T24a", protect = true }
+"ctrl+e"       = { action = "passthrough", id = "T24b", protect = true }
+"ctrl+f"       = { action = "passthrough", id = "T24c", protect = true }
+"ctrl+b"       = { action = "passthrough", id = "T24d", protect = true }
+"ctrl+n"       = { action = "passthrough", id = "T24e", protect = true }
+"ctrl+p"       = { action = "passthrough", id = "T24f", protect = true }
+"ctrl+h"       = { action = "passthrough", id = "T24g", protect = true }
+"ctrl+d"       = { action = "passthrough", id = "T24h", protect = true }
+"ctrl+k"       = { action = "passthrough", id = "T24i", protect = true }
+"ctrl+o"       = { action = "passthrough", id = "T24j", protect = true }
+"ctrl+shift+a" = { action = "passthrough", id = "T24k", protect = true }
+"ctrl+shift+e" = { action = "passthrough", id = "T24l", protect = true }
+"ctrl+shift+f" = { action = "passthrough", id = "T24m", protect = true }
+"ctrl+shift+b" = { action = "passthrough", id = "T24n", protect = true }
+"ctrl+shift+n" = { action = "passthrough", id = "T24o", protect = true }
+"ctrl+shift+p" = { action = "passthrough", id = "T24p", protect = true }
+
+# ---- Browsers ------------------------------------------------------------------------------------------------
+[group.browsers.bind]
+"cmd+["               = { action = "nav.back", id = "W01a", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"cmd+]"               = { action = "nav.forward", id = "W01b", source = ["https://support.apple.com/guide/safari/keyboard-and-other-shortcuts-cpsh003/mac"] }
+"opt+cmd+left"        = { action = "tab.prev", id = "W03a", source = ["https://support.google.com/chrome/answer/157179"] }   # the user's snap overlay (U05a) outranks it
+"opt+cmd+right"       = { action = "tab.next", id = "W03b", source = ["https://support.google.com/chrome/answer/157179"] }
+"cmd+y"               = { action = "browser.history", id = "W04", source = ["https://support.google.com/chrome/answer/157179"] }
+"shift+cmd+j"         = { action = "browser.downloads", id = "W06", source = ["https://support.google.com/chrome/answer/157179"] }
+"opt+cmd+i"           = { action = "browser.devtools", id = "W08", source = ["https://support.google.com/chrome/answer/157179"] }
+"opt+cmd+j"           = { action = "browser.devtools_console", id = "W09", source = ["https://support.google.com/chrome/answer/157179"] }
+"opt+cmd+u"           = { action = "browser.view_source", id = "W10", source = ["https://support.google.com/chrome/answer/157179"] }
+"shift+cmd+backspace" = { action = "browser.clear_data", id = "W15", source = ["https://support.google.com/chrome/answer/157179"] }
+"shift+cmd+h"         = { action = "browser.home_page", id = "W05", source = ["https://support.google.com/chrome/answer/157179"] }
+"opt+cmd+b"           = { action = "browser.bookmarks_manager", id = "W07", source = ["https://support.google.com/chrome/answer/157179"] }
+"opt+cmd+c"           = { action = "browser.inspect", id = "W11", note = "Chrome's, Edge's and Firefox's Mac chord for picking an element" }
+"opt+cmd+f"           = { action = "browser.search_web", id = "W13", source = ["https://support.google.com/chrome/answer/157179"] }
+
+[app.firefox.bind]
+"shift+cmd+h"         = { action = "browser.history", id = "W05f", source = ["https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly"] }   # the home page is Option+Home there
+
+# ---- File Explorer --------------------------------------------------------------------------------------------
+[group.file-managers.bind]
+"cmd+up"        = { action = "nav.parent_folder", id = "X01", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+down"      = { action = "file.open_selected", id = "X02", source = ["https://support.apple.com/en-us/102650"] }   # Enter
+"cmd+["         = { action = "nav.back", id = "X04a", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+]"         = { action = "nav.forward", id = "X04b", source = ["https://support.apple.com/en-us/102650"] }
+"shift+cmd+g"   = { action = "nav.go_to_folder", id = "X14", source = ["https://support.apple.com/en-us/102650"] }   # Alt+D: type or paste a path
+"cmd+backspace" = { action = "file.move_to_trash", id = "X05", source = ["https://support.apple.com/en-us/102650"] }
+"cmd+d"         = { action = "block", id = "X08", protect = true, source = ["https://support.apple.com/en-us/102650", "https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # Ctrl+D would delete
+"cmd+i"         = { action = "file.get_info", id = "X09", source = ["https://support.apple.com/en-us/102650"] }   # Alt+Enter: Properties
+"cmd+q"         = { action = "block", id = "X19", protect = true, source = ["https://support.apple.com/en-us/102650"] }   # Finder has no Quit
+"ctrl+d"        = { action = "block", id = "X23", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # physical Control+D would delete; in Finder it does nothing
+"ctrl+k"        = { action = "block", id = "X24", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # C09 (opt-in) would select to the end and delete
+"cmd+forwarddelete" = { action = "block", id = "X05b", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # B18 (opt-in) would select to the end and delete; Finder ignores it
+
+# ---- Desktop and taskbar ----------------------------------------------------------------------------------------
+[group.shell-surfaces.bind]
+"cmd+q"  = { action = "block", id = "D06s", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # Alt+F4 here opens Shut Down
+"cmd+d"  = { action = "block", id = "X08s", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # Ctrl+D deletes desktop items
+"ctrl+d" = { action = "block", id = "X23s", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # physical Control+D too
+"ctrl+k" = { action = "block", id = "X24s", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # C09 (opt-in): Shift+End, Delete
+"cmd+forwarddelete" = { action = "block", id = "X05bs", protect = true, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # B18 (opt-in): Shift+End, Delete
+
+# ---- VS Code ------------------------------------------------------------------------------------------------------
+[app.vscode.bind]
+"opt+up"         = { action = "vscode:editor.action.moveLinesUpAction", id = "V01a", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"opt+down"       = { action = "vscode:editor.action.moveLinesDownAction", id = "V01b", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"opt+shift+up"   = { action = "vscode:editor.action.copyLinesUpAction", id = "V02a", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"opt+shift+down" = { action = "vscode:editor.action.copyLinesDownAction", id = "V02b", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"opt+cmd+f"      = { action = "vscode:editor.action.startFindReplaceAction", id = "V04", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"cmd+["          = { action = "vscode:editor.action.outdentLines", id = "V08a", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"cmd+]"          = { action = "vscode:editor.action.indentLines", id = "V08b", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"ctrl+-"         = { action = "nav.back", id = "V05a", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }   # native Ctrl+- would zoom out
+"ctrl+shift+-"   = { action = "nav.forward", id = "V05b", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"opt+cmd+["      = { action = "vscode:editor.fold", id = "V07a", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"opt+cmd+]"      = { action = "vscode:editor.unfold", id = "V07b", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }

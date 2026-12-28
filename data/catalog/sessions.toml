@@ -1,0 +1,110 @@
+# data/catalog/sessions.toml -- held-modifier sessions used by D01/D02/D03 (Cmd+Tab), D04 (Cmd+`) and E10/E10b/E12
+# (Cmd+Space). Windows first, then the ones for GNOME and for the Mac.
+# Users override any field, add or "remove" keys, or define sessions of their own in samehands.toml.
+version = 1
+
+[session.alt_tab]
+os              = "windows"
+hold            = "alt"                   # held while the trigger's roles stay down
+start           = "tab"                   # first tap; with native Shift held it is Shift+Tab (reverse)
+release_owner   = true                    # release Cmd's Right Ctrl first, so Windows never sees Ctrl+Alt+Tab
+mask_bare_shift = true                    # a bare Shift tap inside the session is masked (Left Alt+Shift hotkey)
+max_duration_ms = 30000
+other_key       = "end_then_dispatch"     # any unlisted key ends the session, then is processed normally
+
+[session.alt_tab.keys]                    # D03
+tab    = "tap:tab"
+grave  = "tap:shift+tab"
+left   = "pass"
+right  = "pass"
+up     = "pass"
+down   = "pass"
+escape = "tap_end:escape"
+enter  = "end"
+# Cmd+Tab, then Q or H (on the Mac: quit or hide the highlighted app). Unlisted, they would end the session and run
+# quit_app or hide_app at once, on whatever window Windows has in front before the switch completes.
+q      = "swallow"                        # Q does nothing and the switcher stays open. Delete would make Windows'
+                                          # switcher close the highlighted window itself, past the guards Cmd+Q has
+                                          # (it would end a console's programs without a prompt, or cancel a copy).
+                                          # A guarded quit of the highlighted app needs the engine to hold the call
+                                          # until the switch completes (open item); tap_once:delete is the opt-in.
+h      = "swallow"                        # Windows has no hide: H does nothing and the switcher stays open
+
+[session.win_space]
+os              = "windows"
+hold            = "win"
+start           = "space"                 # with native Shift held: Win+Shift+Space (backward)
+release_owner   = true
+mask_bare_shift = true
+max_duration_ms = 30000
+other_key       = "end_then_dispatch"     # Cmd+Space then C must never become Win+C
+
+[session.win_space.keys]
+space = "tap:space"
+
+[session.super_tab]
+os              = "linux"
+hold            = "super"                 # GNOME's own switcher: it lists apps, as the Mac does
+start           = "tab"
+release_owner   = true
+mask_bare_shift = true
+max_duration_ms = 30000
+other_key       = "end_then_dispatch"
+
+[session.super_tab.keys]
+tab    = "tap:tab"
+grave  = "tap:shift+tab"
+left   = "pass"
+right  = "pass"
+up     = "pass"
+down   = "pass"                           # the windows of the highlighted app
+escape = "tap_end:escape"
+enter  = "end"
+q      = "pass"                           # quits the highlighted app, as on the Mac
+h      = "swallow"
+
+[session.super_grave]
+os              = "linux"
+hold            = "super"
+start           = "grave"                 # with native Shift held: backwards
+release_owner   = true
+mask_bare_shift = true
+max_duration_ms = 30000
+other_key       = "end_then_dispatch"
+
+[session.super_grave.keys]
+grave  = "tap:grave"
+left   = "pass"
+right  = "pass"
+escape = "tap_end:escape"
+
+[session.super_space]
+os              = "linux"
+hold            = "super"
+start           = "space"
+release_owner   = true
+mask_bare_shift = true
+max_duration_ms = 30000
+other_key       = "end_then_dispatch"
+
+[session.super_space.keys]
+space = "tap:space"
+
+# For Windows shortcuts on a Mac (Alt+Tab).
+[session.cmd_tab]
+os              = "macos"
+hold            = "cmd"
+start           = "tab"
+release_owner   = true                    # let go of Option first, so that the Mac never sees Option+Command+Tab
+max_duration_ms = 30000
+other_key       = "end_then_dispatch"
+
+[session.cmd_tab.keys]
+tab    = "tap:tab"
+grave  = "tap:grave"                      # backwards
+left   = "pass"
+right  = "pass"
+up     = "pass"
+down   = "pass"                           # the windows of the highlighted app
+escape = "tap_end:escape"
+enter  = "end"

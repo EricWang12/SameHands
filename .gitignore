@@ -1,0 +1,7 @@
+/target
+/spikes/kspike/target
+/spikes/results/raw/
+/qa/runs/*.local.json
+/qa/sandbox/.stage/
+/qa/sandbox/results/
+*.swp

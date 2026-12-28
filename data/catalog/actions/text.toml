@@ -1,0 +1,289 @@
+# data/catalog/actions/text.toml -- action registry: text.* (caret movement, selection, deletion and line breaks).
+# Built-in layer (format: docs/config-spec.md §3.9; ids: §9.3). impl.<os> says how an action runs on that OS;
+# a [[action."<id>".scoped]] entry right after an action gives other keystrokes in one group or app.
+# `applies_in = "gui"` actions have no implementation in terminals (the terminals fallback swallows them).
+# Header comments name the default trigger and its row id in data/profiles/mac.toml. The Ctrl+letter triggers
+# (C rows) are the Mac's Emacs-style Control keys; the members of group `literal-control` (terminals, Emacs, the
+# Vim GUIs) keep a literal Control key instead (T24 rows).
+version = 1
+
+# ---- Line ----------------------------------------------------------------------------------------------------------
+
+[action."text.line_start"]                  # Cmd+Left (B01), Ctrl+A (C01); Windows Terminal: PSReadLine BeginningOfLine (T15)
+title    = "Move to the start of the line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+left" }
+impl.windows = { chord = "home" }
+
+[action."text.line_end"]                    # Cmd+Right (B02), Ctrl+E (C02); Windows Terminal: PSReadLine EndOfLine (T15)
+title    = "Move to the end of the line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+right" }
+impl.windows = { chord = "end" }
+
+[action."text.select_to_line_start"]        # Shift+Cmd+Left (B03), Ctrl+Shift+A (C14a)
+title    = "Select to the start of the line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "shift+cmd+left" }
+impl.windows = { chord = "shift+home" }
+
+[action."text.select_to_line_end"]          # Shift+Cmd+Right (B04), Ctrl+Shift+E (C14b)
+title    = "Select to the end of the line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "shift+cmd+right" }
+impl.windows = { chord = "shift+end" }
+
+# ---- Document ------------------------------------------------------------------------------------------------------
+
+[action."text.doc_start"]                   # Cmd+Up (B05); in file managers Cmd+Up is the parent folder (X01)
+title      = "Move to the start of the document"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "cmd+up" }
+impl.windows = { chord = "ctrl+home" }
+
+[action."text.doc_end"]                     # Cmd+Down (B06)
+title      = "Move to the end of the document"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "cmd+down" }
+impl.windows = { chord = "ctrl+end" }
+
+[action."text.select_to_doc_start"]         # Shift+Cmd+Up (B07)
+title      = "Select to the start of the document"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "shift+cmd+up" }
+impl.windows = { chord = "ctrl+shift+home" }
+
+[action."text.select_to_doc_end"]           # Shift+Cmd+Down (B08)
+title      = "Select to the end of the document"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "shift+cmd+down" }
+impl.windows = { chord = "ctrl+shift+end" }
+
+# ---- Word ----------------------------------------------------------------------------------------------------------
+
+[action."text.word_left"]                   # Opt+Left (B09); Windows Terminal: PSReadLine BackwardWord (T16)
+title    = "Move one word left"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "opt+left" }
+impl.windows = { chord = "ctrl+left" }
+
+[action."text.word_right"]                  # Opt+Right (B10); Windows stops at the next word's start, the Mac at the word's end
+title    = "Move one word right"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "opt+right" }
+impl.windows = { chord = "ctrl+right" }
+
+[action."text.select_word_left"]            # Opt+Shift+Left (B11a)
+title    = "Select one word left"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "opt+shift+left" }
+impl.windows = { chord = "ctrl+shift+left" }
+
+[action."text.select_word_right"]           # Opt+Shift+Right (B11b)
+title    = "Select one word right"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "opt+shift+right" }
+impl.windows = { chord = "ctrl+shift+right" }
+
+# ---- Paragraph (VS Code binds the same chords to its line commands: V01, V02) -------------------------------------
+
+[action."text.paragraph_start"]             # Opt+Up (B12); plain Edit controls may only scroll
+title      = "Move to the start of the paragraph"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "opt+up" }
+impl.windows = { chord = "ctrl+up" }
+
+[action."text.paragraph_end"]               # Opt+Down (B13)
+title      = "Move to the end of the paragraph"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "opt+down" }
+impl.windows = { chord = "ctrl+down" }
+
+[action."text.select_to_paragraph_start"]   # Opt+Shift+Up (B14a)
+title      = "Select to the start of the paragraph"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "opt+shift+up" }
+impl.windows = { chord = "ctrl+shift+up" }
+
+[action."text.select_to_paragraph_end"]     # Opt+Shift+Down (B14b)
+title      = "Select to the end of the paragraph"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+impl.macos   = { chord = "opt+shift+down" }
+impl.windows = { chord = "ctrl+shift+down" }
+
+# ---- Character and line steps (Emacs-style Control keys) -----------------------------------------------------------
+
+[action."text.char_left"]                   # Ctrl+B (C04)
+title    = "Move one character left"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+b" }
+impl.windows = { chord = "left" }
+
+[action."text.char_right"]                  # Ctrl+F (C03)
+title    = "Move one character right"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+f" }
+impl.windows = { chord = "right" }
+
+[action."text.line_up"]                     # Ctrl+P (C06)
+title    = "Move up one line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+p" }
+impl.windows = { chord = "up" }
+
+[action."text.line_down"]                   # Ctrl+N (C05)
+title    = "Move down one line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+n" }
+impl.windows = { chord = "down" }
+
+[action."text.select_char_left"]            # Ctrl+Shift+B (C14d)
+title    = "Select one character left"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+shift+b" }
+impl.windows = { chord = "shift+left" }
+
+[action."text.select_char_right"]           # Ctrl+Shift+F (C14c)
+title    = "Select one character right"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+shift+f" }
+impl.windows = { chord = "shift+right" }
+
+[action."text.select_line_up"]              # Ctrl+Shift+P (C14f)
+title    = "Extend the selection up one line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+shift+p" }
+impl.windows = { chord = "shift+up" }
+
+[action."text.select_line_down"]            # Ctrl+Shift+N (C14e)
+title    = "Extend the selection down one line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+shift+n" }
+impl.windows = { chord = "shift+down" }
+
+# ---- Deletion ------------------------------------------------------------------------------------------------------
+
+[action."text.delete_word_back"]            # Opt+Backspace (B15)
+title    = "Delete the previous word"
+category = "text"
+kind     = "repeat"
+aliases  = ["text.delete_word_left"]
+impl.macos   = { chord = "opt+backspace" }
+impl.windows = { chord = "ctrl+backspace" }   # plain Win32 Edit controls type a control character (Edit-class impl: M3)
+
+[[action."text.delete_word_back".scoped]]   # T17: PSReadLine BackwardKillWord; K5 may switch it to ctrl+w
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+backspace" }
+
+[[action."text.delete_word_back".scoped]]   # T17u: the shell deletes a word with it, and one character with Ctrl+Backspace
+scope        = "group:terminals"
+impl.linux   = { chord = "alt+backspace" }
+
+[action."text.delete_word_forward"]         # Opt+Forward Delete (B17)
+title      = "Delete the next word"
+category   = "text"
+kind       = "repeat"
+applies_in = "gui"
+aliases    = ["text.delete_word_right"]
+impl.macos   = { chord = "opt+forwarddelete" }
+impl.windows = { chord = "ctrl+delete" }
+
+[action."text.delete_to_line_start"]        # Cmd+Backspace (B16); file managers: move to trash (X05)
+title    = "Delete to the start of the line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+backspace" }
+impl.windows = { seq = ["shift+home", "backspace"], fidelity = "approximate" }   # extends an existing selection;
+                                                                                 # "smart Home" editors stop at the first non-blank
+
+[[action."text.delete_to_line_start".scoped]]   # T18g: Shift+Home would scroll, and Backspace delete one character
+scope        = "group:terminals"
+impl.windows = { unsupported = "block" }
+impl.linux   = { chord = "ctrl+u" }
+
+[[action."text.delete_to_line_start".scoped]]   # T18a: what VS Code and Orca send for Cmd+Backspace on the Mac
+scope        = "group:app-terminals"
+impl.windows = { chord = "ctrl+u" }
+
+[[action."text.delete_to_line_start".scoped]]   # T18: PSReadLine BackwardDeleteInput
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+home" }
+
+[action."text.delete_to_line_end"]          # Cmd+Forward Delete (B18)
+title    = "Delete to the end of the line"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "cmd+forwarddelete" }
+impl.windows = { seq = ["shift+end", "delete"], fidelity = "approximate" }   # extends an existing selection; in
+                                                                             # wrapped text End stops at the visual line end
+
+[[action."text.delete_to_line_end".scoped]]   # T20: PSReadLine ForwardDeleteInput
+scope        = "app:windows-terminal"
+impl.windows = { chord = "ctrl+end" }
+
+[action."text.delete_char_left"]            # Ctrl+H (C08)
+title    = "Delete the previous character"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+h" }
+impl.windows = { chord = "backspace" }
+
+[action."text.delete_char_right"]           # Ctrl+D (C07, ships switched off)
+title    = "Delete the next character"
+category = "text"
+kind     = "repeat"
+impl.macos   = { chord = "ctrl+d" }
+impl.windows = { chord = "delete" }         # outside a text field Delete removes the selected files, mail or cells
+
+[action."text.kill_to_line_end"]            # Ctrl+K (C09, ships switched off)
+title    = "Kill to the end of the line"
+category = "text"
+kind     = "repeat"
+aliases  = ["text.kill_to_paragraph_end"]
+impl.macos   = { chord = "ctrl+k" }
+impl.windows = { seq = ["shift+end", "delete"], fidelity = "approximate" }   # no kill buffer for Ctrl+Y to yank yet;
+                                                                             # at the end of a line it joins the next one
+
+# ---- Line break ----------------------------------------------------------------------------------------------------
+
+[action."text.open_line"]                   # Ctrl+O (C11, ships switched off)
+title    = "Insert a line break after the caret"
+category = "text"
+kind     = "oneshot"
+impl.macos   = { chord = "ctrl+o" }
+# Shift+Enter, not Enter: chat composers (Slack, Teams, Discord) send the message on Enter, and on the Mac Ctrl+O never
+# sends or submits. Not a line break everywhere: Excel commits the cell, and a single-line web field or an address bar
+# may still act on Shift+Enter.
+impl.windows = { seq = ["shift+enter", "left"], fidelity = "approximate" }   # a line break, then back before it

@@ -1,0 +1,7 @@
+# data/hosts/macos.toml -- reserved-chord facts for a macOS host (built-in only; facts, not preferences).
+# The [[reserved]] rows for macOS arrive in M5, once spike K25 has verified each of them on a real Mac.
+version = 1
+
+[host]
+os         = "macos"
+convention = "mac"

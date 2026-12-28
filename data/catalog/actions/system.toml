@@ -1,0 +1,198 @@
+# data/catalog/actions/system.toml -- action registry: system.*, desktop.*, input.*, clipboard.*, launcher.*, media.*,
+# keypad.*, samehands.*.
+# Built-in layer (format: docs/config-spec.md §3.9; ids: §9.3). impl.<os> says how an action runs on that OS.
+# `fire_on = "release_all"` actions run once every key of the chord is up. Held sessions (`kind = "modal"`) are
+# defined in data/catalog/sessions.toml. Header comments name the default trigger and its row id in data/profiles/mac.toml.
+version = 1
+
+# ---- System --------------------------------------------------------------------------------------------------------
+
+[action."system.lock_screen"]               # Ctrl+Cmd+Q (E01); Right Cmd+L (the Windows key) locks natively too
+title    = "Lock the screen"
+category = "system"
+fire_on  = "release_all"
+aliases  = ["system.lock"]
+impl.macos   = { chord = "ctrl+cmd+q" }
+impl.windows = { builtin = "lock" }         # LockWorkStation(); an injected Win+L never locks
+
+[action."system.force_quit"]                # Opt+Cmd+Esc (D14)
+title    = "Force quit an app"
+category = "system"
+aliases  = ["app.force_quit_panel", "app.force_quit"]
+impl.macos   = { chord = "opt+cmd+escape" }
+impl.windows = { chord = "ctrl+shift+escape", fidelity = "approximate" }   # opens Task Manager
+impl.linux   = { builtin = "task_manager", fidelity = "approximate" }      # the system monitor; no keys open it
+
+[action."system.sleep"]                     # starter F19 (KY08)
+title    = "Sleep"
+category = "system"
+fire_on  = "release_all"
+impl.macos   = { unsupported = "notify" }   # a macOS builtin arrives in M5
+impl.windows = { chord = "sleep" }          # VK_SLEEP once every key is up; builtin sleep only if spike K7 fails
+
+[action."system.start_menu"]                # Ctrl+Esc (E17)
+title    = "Open the Start menu"
+category = "system"
+impl.macos   = { unsupported = "notify" }   # macOS has no counterpart
+impl.windows = { chord = "ctrl+escape" }
+impl.linux   = { unsupported = "notify" }   # `desktop.mission_control` is the overview
+
+# ---- Desktops ------------------------------------------------------------------------------------------------------
+
+[action."desktop.mission_control"]          # Ctrl+Up (E04)
+title    = "Show all windows and desktops"
+category = "desktop"
+aliases  = ["system.mission_control", "desktop.task_view"]
+impl.macos   = { chord = "ctrl+up" }
+impl.windows = { chord = "win+tab", fidelity = "close" }        # Task View
+impl.linux   = { chord = "tap:super" }                          # the overview; the same key closes it
+
+[action."desktop.app_expose"]               # Ctrl+Down (E05)
+title    = "Show the front app's windows"
+category = "desktop"
+aliases  = ["system.app_windows"]
+impl.macos   = { chord = "ctrl+down" }
+impl.windows = { chord = "win+tab", fidelity = "approximate" }  # Task View shows every app's windows
+impl.linux   = { chord = "tap:super", fidelity = "approximate" }
+
+[action."desktop.space_left"]               # Ctrl+Left (E06)
+title    = "Go to the desktop on the left"
+category = "desktop"
+aliases  = ["system.space_left", "desktop.prev"]
+impl.macos   = { chord = "ctrl+left" }
+impl.windows = { chord = "win+ctrl+left", fidelity = "close" }
+impl.linux   = { chord = "ctrl+alt+left", fidelity = "close" }
+
+[action."desktop.space_right"]              # Ctrl+Right (E07)
+title    = "Go to the desktop on the right"
+category = "desktop"
+aliases  = ["system.space_right", "desktop.next"]
+impl.macos   = { chord = "ctrl+right" }
+impl.windows = { chord = "win+ctrl+right", fidelity = "close" }
+impl.linux   = { chord = "ctrl+alt+right", fidelity = "close" }
+
+[action."desktop.show_desktop"]             # Cmd+F3 (E09; F3 is the Mission Control key)
+title    = "Show the desktop"
+category = "desktop"
+aliases  = ["system.show_desktop", "desktop.show"]
+impl.macos   = { chord = "cmd+f3" }
+impl.windows = { chord = "win+d", fidelity = "close" }
+impl.linux   = { chord = "super+d", fidelity = "close" }
+
+[action."desktop.new_space"]                # no default trigger
+title    = "New desktop"
+category = "desktop"
+impl.macos   = { unsupported = "notify" }
+impl.windows = { chord = "win+ctrl+d" }
+
+# ---- Input sources -------------------------------------------------------------------------------------------------
+
+[action."input.switch_language"]            # Cmd+Space on Windows (E10), Shift+Cmd+Space (E10b), Ctrl+Opt+Space (E12)
+title    = "Switch input language"
+category = "input"
+kind     = "modal"
+aliases  = ["input.next_source"]
+impl.macos   = { symbolic_hotkey = 61 }
+impl.windows = { session = "win_space" }    # held Win+Space: more Spaces walk the list, native Shift reverses
+impl.linux   = { session = "super_space" }
+
+[action."input.switch_language_reverse"]    # no default trigger
+title    = "Switch input language backwards"
+category = "input"
+aliases  = ["input.switch_language_backward"]
+impl.macos   = { unsupported = "notify" }
+impl.windows = { chord = "win+shift+space" }
+impl.linux   = { chord = "super+shift+space" }
+
+[action."input.switch_language_previous"]   # Ctrl+Space (E11)
+title    = "Back to the previous input language"
+category = "input"
+aliases  = ["input.previous_source"]
+impl.macos   = { symbolic_hotkey = 60 }
+impl.windows = { chord = "win+ctrl+space" }
+impl.linux   = { chord = "super+space" }   # a quick tap goes back to the one before
+
+[action."input.emoji_picker"]               # Ctrl+Cmd+Space (E15); starter Cmd+; (U03)
+title    = "Open the emoji picker"
+category = "input"
+aliases  = ["ui.emoji_picker"]
+impl.macos   = { chord = "ctrl+cmd+space" }
+impl.windows = { chord = "win+.", fidelity = "close" }
+impl.linux   = { chord = "super+.", fidelity = "approximate" }   # type a word ("smile"), then Space
+
+# ---- Clipboard and launcher ----------------------------------------------------------------------------------------
+
+[action."clipboard.history"]                # starter Opt+Cmd+V (U04)
+title    = "Open clipboard history"
+category = "clipboard"
+aliases  = ["ui.clipboard_history"]
+impl.macos   = { seq = ["cmd+space", { wait_ms = 150 }, "cmd+4"], fidelity = "approximate", min_os = "macos>=26" }   # Spotlight
+                                            # (symbolic hotkey 64, default Cmd+Space), then its clipboard view (Cmd+4)
+impl.windows = { chord = "win+v" }          # clipboard history must be turned on in Windows Settings
+
+[action."launcher.open"]                    # macOS Cmd+Space (E10); unbound on Windows by default (user decision 3)
+title    = "Open the search launcher"
+category = "launcher"
+impl.macos   = { symbolic_hotkey = 64 }     # Spotlight, whatever chord it is set to
+impl.windows = { chord = "win+s", fidelity = "close" }          # Windows Search
+impl.linux   = { chord = "tap:super", fidelity = "close" }      # the overview; typing searches
+
+# ---- Media and keypad keys -----------------------------------------------------------------------------------------
+
+[action."media.volume_down"]                # starter F17 (KY06)
+title    = "Volume down"
+category = "media"
+kind     = "repeat"
+impl.macos   = { chord = "volumedown" }
+impl.windows = { chord = "volumedown", fidelity = "close" }     # Windows' own step size and flyout
+
+[action."media.volume_up"]                  # starter F18 (KY07)
+title    = "Volume up"
+category = "media"
+kind     = "repeat"
+impl.macos   = { chord = "volumeup" }
+impl.windows = { chord = "volumeup", fidelity = "close" }
+
+[action."media.mute"]                       # F16 (KY05, ships switched off)
+title    = "Mute or unmute"
+category = "media"
+impl.macos   = { chord = "mute" }
+impl.windows = { chord = "mute" }
+
+[action."media.play_pause"]                 # no default trigger
+title    = "Play or pause"
+category = "media"
+impl.macos   = { chord = "playpause" }
+impl.windows = { chord = "playpause" }
+
+[action."keypad.clear"]                     # keypad clear (KY13); the Apple Clear key is HID Num Lock
+title    = "Keypad clear"
+category = "keypad"
+impl.macos   = { chord = "numlock" }        # the Mac's own Clear key
+impl.windows = { builtin = "ensure_num_lock" }   # the key is swallowed; Num Lock is turned back on if it went off
+
+# ---- Same Hands' own functions (also in the tray menu) --------------------------------------------------------------
+
+[action."samehands.pause_toggle"]
+title    = "Pause or resume Same Hands"
+category = "samehands"
+impl.macos   = { builtin = "samehands", args = { op = "pause_toggle" } }
+impl.windows = { builtin = "samehands", args = { op = "pause_toggle" } }
+
+[action."samehands.reload"]
+title    = "Reload the configuration"
+category = "samehands"
+impl.macos   = { builtin = "samehands", args = { op = "reload" } }
+impl.windows = { builtin = "samehands", args = { op = "reload" } }
+
+[action."samehands.reset_keyboard"]
+title    = "Reset the keyboard (release all keys, rehook)"
+category = "samehands"
+impl.macos   = { builtin = "samehands", args = { op = "reset_keyboard" } }
+impl.windows = { builtin = "samehands", args = { op = "reset_keyboard" } }
+
+[action."samehands.show_status"]
+title    = "Show Same Hands status"
+category = "samehands"
+impl.macos   = { builtin = "samehands", args = { op = "show_status" } }
+impl.windows = { builtin = "samehands", args = { op = "show_status" } }

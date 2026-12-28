@@ -1,0 +1,21 @@
+[package]
+name                   = "samehands-config"
+description            = "Same Hands configuration: TOML loading, diagnostics, precedence, lowering, Scancode Map generation, explain"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+publish.workspace      = true
+
+[lints]
+workspace = true
+
+[dependencies]
+samehands-core = { workspace = true }
+arrayvec      = { workspace = true }
+toml          = { workspace = true }
+toml_edit     = { workspace = true }
+strsim        = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

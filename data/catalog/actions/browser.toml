@@ -1,0 +1,84 @@
+# data/catalog/actions/browser.toml -- action registry: browser.*.
+# Built-in layer (format: docs/config-spec.md §3.9; ids: §9.3). Bound in group `browsers` (Chrome, Edge, Firefox,
+# Brave) by data/profiles/mac.toml; the Windows chords are Chrome's, which Edge and Brave share.
+# Header comments name the default trigger and its row id.
+version = 1
+
+[action."browser.history"]                  # Cmd+Y in browsers (W04)
+title      = "Show browsing history"
+category   = "browser"
+applies_in = "gui"
+aliases    = ["history.show"]
+impl.macos   = { chord = "cmd+y" }
+impl.windows = { chord = "ctrl+h" }
+
+[action."browser.downloads"]                # Shift+Cmd+J in browsers (W06; Chrome's Mac chord)
+title      = "Show downloads"
+category   = "browser"
+applies_in = "gui"
+aliases    = ["downloads.show"]
+impl.macos   = { chord = "shift+cmd+j" }
+impl.windows = { chord = "ctrl+j" }
+
+[[action."browser.downloads".scoped]]      # W06f
+scope      = "app:firefox"
+impl.linux = { chord = "ctrl+shift+y" }
+
+[action."browser.devtools"]                 # Opt+Cmd+I in browsers (W08)
+title      = "Toggle developer tools"
+category   = "browser"
+applies_in = "gui"
+aliases    = ["devtools.toggle"]
+impl.macos   = { chord = "opt+cmd+i" }
+impl.windows = { chord = "ctrl+shift+i" }
+
+[action."browser.devtools_console"]         # Opt+Cmd+J in browsers (W09); Firefox: Browser Console
+title      = "Open the developer console"
+category   = "browser"
+applies_in = "gui"
+aliases    = ["devtools.console"]
+impl.macos   = { chord = "opt+cmd+j" }
+impl.windows = { chord = "ctrl+shift+j" }
+
+[action."browser.view_source"]              # Opt+Cmd+U in browsers (W10)
+title      = "View the page source"
+category   = "browser"
+applies_in = "gui"
+aliases    = ["devtools.view_source"]
+impl.macos   = { chord = "opt+cmd+u" }
+impl.windows = { chord = "ctrl+u" }
+
+[action."browser.clear_data"]               # Shift+Cmd+Backspace in browsers (W15)
+title    = "Clear browsing data"
+category = "browser"
+impl.macos   = { chord = "shift+cmd+backspace" }
+impl.windows = { chord = "ctrl+shift+delete" }   # Windows needs Delete here, not Backspace
+
+[action."browser.home_page"]                # Shift+Cmd+H in browsers (W05)
+title      = "Go to the home page"
+category   = "browser"
+applies_in = "gui"
+impl.macos   = { chord = "shift+cmd+h" }
+impl.windows = { chord = "alt+home" }
+
+[action."browser.bookmarks_manager"]        # Opt+Cmd+B in browsers (W07); Firefox: the Library window
+title      = "Show bookmarks"
+category   = "browser"
+applies_in = "gui"
+impl.macos   = { chord = "opt+cmd+b" }
+impl.windows = { chord = "ctrl+shift+o" }
+
+[action."browser.inspect"]                  # Opt+Cmd+C in browsers (W11)
+title      = "Inspect an element of the page"
+category   = "browser"
+applies_in = "gui"
+aliases    = ["devtools.inspect"]
+impl.macos   = { chord = "opt+cmd+c" }
+impl.windows = { chord = "ctrl+shift+c" }
+
+[action."browser.search_web"]               # Opt+Cmd+F in browsers (W13)
+title      = "Search the web"
+category   = "browser"
+applies_in = "gui"
+impl.macos   = { chord = "opt+cmd+f" }
+impl.windows = { chord = "ctrl+k" }

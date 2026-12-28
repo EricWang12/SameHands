@@ -1,0 +1,434 @@
+# data/catalog/apps/core.toml -- built-in groups and cross-OS app registry (M1 ids).
+# Users extend or change all of it: [group.<id>] add / exclude / mode / [group.<id>.match], [app.<id>.match].
+version = 1
+
+[group.terminals]
+title    = "Terminals"
+priority = 50
+traits   = ["terminal"]                   # gui-only actions have no implementation here; F1t swallow applies
+
+[group.app-terminals]                     # members of `terminals` that are only a part of an app's window
+title    = "Terminals inside other apps"
+priority = 56
+
+[group.ctrl-shift-c-terminals]            # members of `terminals` that do not copy with Ctrl+Insert
+title    = "Terminals that copy with Ctrl+Shift+C"
+priority = 55
+
+[group.literal-control]                   # physical Control stays literal here (T24 rows in data/profiles/mac.toml)
+title    = "Apps that read Control literally"
+priority = 30                             # below the other built-in groups: a user's rule there or here wins (SH4005)
+
+[group.browsers]
+title    = "Browsers"
+priority = 40
+
+[group.editors]
+title    = "Editors"
+priority = 40
+
+[group.file-managers]
+title    = "File managers"
+priority = 40
+
+[group.shell-surfaces]
+title    = "Desktop"
+priority = 60
+
+[group.remote]
+title    = "Remote desktops and VMs"
+priority = 100
+mode     = "raw"                          # hardware events pass untranslated
+
+[group.games]
+title    = "Games"
+priority = 100
+mode     = "off"                          # the engine unhooks while a member is in front; no built-in members
+
+# ---- terminals ----
+[app.windows-terminal]
+name   = "Windows Terminal"
+groups = ["terminals", "literal-control"]
+[app.windows-terminal.match]
+windows = { exe = ["WindowsTerminal.exe"] }
+
+# The names of apps on a Mac are from https://github.com/Homebrew/homebrew-cask (what a cask removes).
+[app.terminal-app]
+name   = "Terminal (macOS)"
+groups = ["terminals", "literal-control"]
+[app.terminal-app.match]
+macos = { bundle_id = ["com.apple.Terminal"] }
+
+[app.iterm2]
+name   = "iTerm2"
+groups = ["terminals", "literal-control"]
+[app.iterm2.match]
+macos = { bundle_id = ["com.googlecode.iterm2"] }
+
+[app.conhost]
+name   = "Console window (cmd, PowerShell or WSL without Windows Terminal)"
+groups = ["terminals", "literal-control"]
+[app.conhost.match]
+windows = { class = ["ConsoleWindowClass"] }   # by class: the window reports the shell's exe, not conhost.exe
+
+[app.mintty]
+name   = "mintty (Git Bash, MSYS2, Cygwin)"
+groups = ["terminals", "literal-control"]
+[app.mintty.match]
+windows = { exe = ["mintty.exe"] }
+
+[app.putty]
+name   = "PuTTY"
+groups = ["terminals", "literal-control"]
+[app.putty.match]
+windows = { exe = ["putty.exe"] }
+
+[app.kitty-putty]
+name   = "KiTTY (a PuTTY fork)"
+groups = ["terminals", "literal-control"]
+[app.kitty-putty.match]
+windows = { exe = ["kitty.exe"] }
+
+[app.wezterm]
+name   = "WezTerm"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.wezterm.match]
+windows = { exe = ["wezterm-gui.exe"] }
+linux   = { class = ["org.wezfurlong.wezterm"] }
+macos   = { bundle_id = ["com.github.wez.wezterm"] }
+
+[app.alacritty]
+name   = "Alacritty"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.alacritty.match]
+windows = { exe = ["alacritty.exe"] }
+linux   = { class = ["alacritty"] }
+macos   = { bundle_id = ["org.alacritty"] }
+
+[app.tabby]
+name   = "Tabby"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.tabby.match]
+windows = { exe = ["Tabby.exe"] }
+linux   = { class = ["tabby"] }
+macos   = { bundle_id = ["org.tabby"] }
+
+[app.hyper]
+name   = "Hyper"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.hyper.match]
+windows = { exe = ["Hyper.exe"] }
+linux   = { class = ["hyper"] }
+macos   = { bundle_id = ["co.zeit.hyper"] }
+
+[app.warp]
+name   = "Warp"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.warp.match]
+windows = { exe = ["warp.exe"] }
+linux   = { class = ["dev.warp.warp"] }
+macos   = { bundle_id = ["dev.warp.Warp-Stable"] }
+
+# On Linux a window has a class name (an app id on Wayland); capitals do not count there.
+[app.gnome-terminal]
+name   = "GNOME Terminal"
+groups = ["terminals", "literal-control"]
+[app.gnome-terminal.match]
+linux = { class = ["org.gnome.terminal", "gnome-terminal", "gnome-terminal-server"] }
+
+[app.ptyxis]
+name   = "Ptyxis"
+groups = ["terminals", "literal-control"]
+[app.ptyxis.match]
+linux = { class = ["org.gnome.ptyxis", "app.devsuite.ptyxis"] }
+
+[app.gnome-console]
+name   = "GNOME Console"
+groups = ["terminals", "literal-control"]
+[app.gnome-console.match]
+linux = { class = ["org.gnome.console", "kgx"] }
+
+[app.konsole]
+name   = "Konsole"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.konsole.match]
+linux = { class = ["org.kde.konsole", "konsole"] }
+
+[app.kitty]
+name   = "kitty"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.kitty.match]
+linux = { class = ["kitty"] }
+macos = { bundle_id = ["net.kovidgoyal.kitty"] }
+
+[app.foot]
+name   = "foot"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.foot.match]
+linux = { class = ["foot", "footclient"] }
+
+[app.ghostty]
+name   = "Ghostty"
+groups = ["terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.ghostty.match]
+linux = { class = ["com.mitchellh.ghostty"] }
+macos = { bundle_id = ["com.mitchellh.ghostty"] }
+
+[app.tilix]
+name   = "Tilix"
+groups = ["terminals", "literal-control"]
+[app.tilix.match]
+linux = { class = ["com.gexperts.tilix", "tilix"] }
+
+[app.terminator]
+name   = "Terminator"
+groups = ["terminals", "literal-control"]
+[app.terminator.match]
+linux = { class = ["terminator", "net.launchpad.terminator"] }
+
+[app.xfce4-terminal]
+name   = "Xfce Terminal"
+groups = ["terminals", "literal-control"]
+[app.xfce4-terminal.match]
+linux = { class = ["xfce4-terminal"] }
+
+[app.xterm]
+name   = "xterm"
+groups = ["terminals", "literal-control"]
+[app.xterm.match]
+linux = { class = ["xterm", "uxterm"] }
+
+# ---- terminals inside other apps ----
+# The rest of the window keeps the app's own rules: `focus_class` picks the part with the terminal. These apps draw
+# it with xterm.js, whose hidden text field carries this class name in every one of them.
+[app.vscode-terminal]
+name   = "Visual Studio Code: terminal"
+groups = ["terminals", "app-terminals", "literal-control"]
+[app.vscode-terminal.match]
+windows = { exe = ["Code.exe", "Code - Insiders.exe", "VSCodium.exe", "Windsurf.exe"], focus_class = ["xterm-helper-textarea"] }
+
+[app.cursor-terminal]
+name   = "Cursor: terminal"
+groups = ["terminals", "app-terminals", "literal-control"]
+[app.cursor-terminal.match]
+windows = { exe = ["Cursor.exe"], focus_class = ["xterm-helper-textarea"] }
+
+[app.orca-terminal]
+name   = "Orca: terminal"
+groups = ["terminals", "app-terminals", "ctrl-shift-c-terminals", "literal-control"]
+[app.orca-terminal.match]
+windows = { exe = ["Orca.exe"], focus_class = ["xterm-helper-textarea"] }
+
+[app.claude-terminal]
+name   = "Claude: terminal"
+groups = ["terminals", "app-terminals", "literal-control"]
+[app.claude-terminal.match]
+windows = { exe = ["Claude.exe"], focus_class = ["xterm-helper-textarea"] }
+
+[app.chatgpt-terminal]
+name   = "ChatGPT: terminal"
+groups = ["terminals", "app-terminals", "literal-control"]
+[app.chatgpt-terminal.match]
+windows = { exe = ["ChatGPT.exe", "Codex.exe"], focus_class = ["xterm-helper-textarea"] }
+
+# ---- Emacs and the Vim GUIs ----
+# They read Control themselves on the Mac too (Emacs.app, MacVim), so the Emacs-style C rows must not reach them.
+[app.emacs]
+name   = "GNU Emacs"
+groups = ["literal-control"]
+[app.emacs.match]
+windows = { exe = ["emacs.exe", "runemacs.exe"] }
+linux   = { class = ["emacs"] }
+
+[app.gvim]
+name   = "gVim"
+groups = ["literal-control"]
+[app.gvim.match]
+windows = { exe = ["gvim.exe"] }
+linux   = { class = ["gvim"] }
+
+[app.nvim-qt]
+name   = "Neovim Qt"
+groups = ["literal-control"]
+[app.nvim-qt.match]
+windows = { exe = ["nvim-qt.exe"] }
+linux   = { class = ["nvim-qt"] }
+
+[app.neovide]
+name   = "Neovide"
+groups = ["literal-control"]
+[app.neovide.match]
+windows = { exe = ["neovide.exe"] }
+linux   = { class = ["neovide"] }
+
+# ---- browsers ----
+# Matched by the main window class as well: the browser's Windows dialogs (#32770: Save As, Open, the system Print
+# dialog) are not the browser window, so they get the global rows and never W14's typed settings URL and Enter.
+[app.chrome]
+name   = "Google Chrome"
+groups = ["browsers"]
+[app.chrome.match]
+windows = { exe = ["chrome.exe"], class = ["Chrome_WidgetWin_1"] }   # browser windows and installed web apps
+macos   = { bundle_id = ["com.google.Chrome"] }
+linux   = { class = ["google-chrome", "com.google.chrome"] }
+
+[app.edge]
+name   = "Microsoft Edge"
+groups = ["browsers"]
+[app.edge.match]
+windows = { exe = ["msedge.exe"], class = ["Chrome_WidgetWin_1"] }
+macos   = { bundle_id = ["com.microsoft.edgemac"] }
+linux   = { class = ["microsoft-edge", "com.microsoft.edge"] }
+
+[app.firefox]
+name   = "Mozilla Firefox"
+groups = ["browsers"]
+[app.firefox.match]
+windows = { exe = ["firefox.exe"], class = ["MozillaWindowClass"] }
+macos   = { bundle_id = ["org.mozilla.firefox"] }
+linux   = { class = ["firefox", "firefox_firefox", "org.mozilla.firefox", "firefox-esr", "navigator"] }
+
+[app.brave]
+name   = "Brave"
+groups = ["browsers"]
+[app.brave.match]
+windows = { exe = ["brave.exe"], class = ["Chrome_WidgetWin_1"] }
+macos   = { bundle_id = ["com.brave.Browser"] }
+linux   = { class = ["brave-browser", "com.brave.browser"] }
+
+[app.safari]
+name   = "Safari"
+groups = ["browsers"]
+[app.safari.match]
+macos = { bundle_id = ["com.apple.Safari"] }
+
+[app.chromium]
+name   = "Chromium"
+groups = ["browsers"]
+[app.chromium.match]
+linux = { class = ["chromium", "chromium-browser", "org.chromium.chromium", "chromium_chromium"] }
+
+# ---- editors ----
+[app.vscode]
+name   = "Visual Studio Code"
+groups = ["editors"]
+[app.vscode.match]
+windows = { exe = ["Code.exe"] }
+macos   = { bundle_id = ["com.microsoft.VSCode"] }
+linux   = { class = ["code", "code-insiders", "com.visualstudio.code", "codium", "vscodium", "com.vscodium.codium"] }
+
+[app.cursor]
+name   = "Cursor"
+groups = ["editors"]
+[app.cursor.match]
+linux = { class = ["cursor"] }
+
+# ---- file managers and shell surfaces ----
+[app.explorer]
+name   = "File Explorer"
+groups = ["file-managers"]
+[app.explorer.match]
+windows = { exe = ["explorer.exe"], class = ["CabinetWClass"] }
+
+[app.finder]
+name   = "Finder"
+groups = ["file-managers"]
+[app.finder.match]
+macos = { bundle_id = ["com.apple.finder"] }
+
+[app.nautilus]
+name   = "Files"
+groups = ["file-managers"]
+[app.nautilus.match]
+linux = { class = ["org.gnome.nautilus", "nautilus"] }
+
+[app.desktop]
+name   = "Desktop"
+groups = ["shell-surfaces"]
+[app.desktop.match]
+windows = { exe = ["explorer.exe"], class = ["Progman", "WorkerW"] }
+linux   = { class = ["gjs"] }                 # the icons on Ubuntu's desktop
+
+[app.taskbar]
+name   = "Taskbar"
+groups = ["shell-surfaces"]
+[app.taskbar.match]
+windows = { class = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"] }
+
+# ---- remote desktops and VMs (group mode raw) ----
+[app.mstsc]
+name   = "Remote Desktop Connection"
+groups = ["remote"]
+[app.mstsc.match]
+windows = { exe = ["mstsc.exe"] }
+
+[app.msrdc]
+name   = "Remote Desktop client (msrdc; also hosts WSLg windows)"
+groups = ["remote"]
+[app.msrdc.match]
+windows = { exe = ["msrdc.exe"] }
+
+[app.vmconnect]
+name   = "Hyper-V Virtual Machine Connection"
+groups = ["remote"]
+[app.vmconnect.match]
+windows = { exe = ["vmconnect.exe"] }
+
+[app.virtualbox]
+name   = "VirtualBox VM window"
+groups = ["remote"]
+[app.virtualbox.match]
+windows = { exe = ["VirtualBoxVM.exe"] }  # default Host key = Right Ctrl = Left Cmd under the map (SH6014)
+linux   = { class = ["virtualboxvm", "virtualbox machine"] }
+
+[app.vmware]
+name   = "VMware Workstation / Player / Remote Console"
+groups = ["remote"]
+[app.vmware.match]
+windows = { exe = ["vmware.exe", "vmplayer.exe", "vmrc.exe"] }
+linux   = { class = ["vmware", "vmplayer"] }
+
+[app.parsec]
+name   = "Parsec"
+groups = ["remote"]
+[app.parsec.match]
+windows = { exe = ["parsecd.exe"] }
+
+[app.anydesk]
+name   = "AnyDesk"
+groups = ["remote"]
+[app.anydesk.match]
+windows = { exe = ["AnyDesk.exe"] }
+linux   = { class = ["anydesk"] }
+
+[app.rustdesk]
+name   = "RustDesk"
+groups = ["remote"]
+[app.rustdesk.match]
+windows = { exe = ["rustdesk.exe"] }
+linux   = { class = ["rustdesk"] }
+
+[app.moonlight]
+name   = "Moonlight"
+groups = ["remote"]
+[app.moonlight.match]
+windows = { exe = ["Moonlight.exe"] }
+linux   = { class = ["moonlight", "com.moonlight_stream.moonlight"] }
+
+[app.remmina]
+name   = "Remmina"
+groups = ["remote"]
+[app.remmina.match]
+linux = { class = ["org.remmina.remmina", "remmina"] }
+
+[app.gnome-connections]
+name   = "GNOME Connections"
+groups = ["remote"]
+[app.gnome-connections.match]
+linux = { class = ["org.gnome.connections"] }
+
+[app.virt-viewer]
+name   = "Virtual machine windows (virt-manager, virt-viewer, GNOME Boxes)"
+groups = ["remote"]
+[app.virt-viewer.match]
+linux = { class = ["virt-manager", "virt-viewer", "remote-viewer", "org.gnome.boxes"] }

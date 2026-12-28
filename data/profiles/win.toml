@@ -1,0 +1,179 @@
+# data/profiles/win.toml -- the built-in "win" shortcut profile: Windows shortcuts on a Mac.
+# Same form as data/profiles/mac.toml. Only the rows for the shortcuts the user is used to are compiled, and none where
+# they are the computer's own, so this file does nothing on Windows and Linux.
+# Ctrl is Command already when an app gets it, Alt is Option, and the Windows key is Control. A row is needed only where
+# the Mac's shortcut is another key, or the same keys do something else there (Ctrl+H would hide the app).
+# Nobody has tried these rows on a Mac yet: docs/mac.md.
+version = 1
+
+[profile]
+id         = "win"
+title      = "Windows shortcut conventions"
+convention = "win"                        # triggers use Windows notation: ctrl, win, alt, shift
+
+[profile.unbound]                         # chords no row claims
+ctrl = "translate"                        # Ctrl+K passes as Command+K
+opt  = "translate"                        # Alt+K passes as Option+K
+win  = "passthrough"                      # Win+K passes as Control+K: the only way to a Mac's Control key
+
+[bind]
+# ---- Editing and clipboard --------------------------------------------------------------------------------------
+"ctrl+x"       = { action = "edit.cut", id = "PA01", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+c"       = { action = "edit.copy", id = "PA02", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+v"       = { action = "edit.paste", id = "PA03", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+insert"  = { action = "edit.copy", id = "PA02b", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"shift+insert" = { action = "edit.paste", id = "PA03b", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+v" = { action = "edit.paste_plain", id = "PA04", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+z"       = { action = "edit.undo", id = "PA05", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+y"       = { action = "edit.redo", id = "PA06", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+a"       = { action = "edit.select_all", id = "PA07", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+f"       = { action = "edit.find", id = "PA08", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"f3"           = { action = "edit.find_next", id = "PA09", source = ["https://support.google.com/chrome/answer/157179"] }
+"shift+f3"     = { action = "edit.find_prev", id = "PA10", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+s"       = { action = "doc.save", id = "PA11", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+o"       = { action = "doc.open", id = "PA12", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+n"       = { action = "doc.new", id = "PA13", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+p"       = { action = "doc.print", id = "PA14", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+b"       = { action = "format.bold", id = "PA15a", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+i"       = { action = "format.italic", id = "PA15b", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+u"       = { action = "format.underline", id = "PA15c", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+h"       = { send = "macos:opt+cmd+f", id = "PA16", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # find and replace; Command+H would hide the app
+
+# ---- Text navigation, selection and deletion --------------------------------------------------------------------
+"home"             = { action = "text.line_start", id = "PT01", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"end"              = { action = "text.line_end", id = "PT02", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"shift+home"       = { action = "text.select_to_line_start", id = "PT03", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"shift+end"        = { action = "text.select_to_line_end", id = "PT04", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+home"        = { action = "text.doc_start", id = "PT05", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+end"         = { action = "text.doc_end", id = "PT06", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+home"  = { action = "text.select_to_doc_start", id = "PT07", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+end"   = { action = "text.select_to_doc_end", id = "PT08", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+left"        = { action = "text.word_left", id = "PT09", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+right"       = { action = "text.word_right", id = "PT10", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+left"  = { action = "text.select_word_left", id = "PT11", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+right" = { action = "text.select_word_right", id = "PT12", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+up"          = { action = "text.paragraph_start", id = "PT13", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+down"        = { action = "text.paragraph_end", id = "PT14", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+up"    = { action = "text.select_to_paragraph_start", id = "PT15", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+down"  = { action = "text.select_to_paragraph_end", id = "PT16", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+backspace"   = { action = "text.delete_word_back", id = "PT17", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+delete"      = { action = "text.delete_word_forward", id = "PT18", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+
+# ---- Tabs, windows and apps -------------------------------------------------------------------------------------
+"ctrl+tab"       = { action = "tab.next", id = "PW01", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # Command+Tab would switch apps
+"ctrl+shift+tab" = { action = "tab.prev", id = "PW02", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+t"         = { action = "tab.new", id = "PW03", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+w"         = { action = "window.close", id = "PW04", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+f4"        = { action = "window.close", id = "PW05", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"alt+f4"         = { action = "app.quit", id = "PW06", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"f11"            = { action = "window.toggle_fullscreen", id = "PW07", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"alt+tab"        = { action = "app.switcher", id = "PW08", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"alt+shift+tab"  = { action = "app.switcher", id = "PW09", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # the same session; native Shift reverses
+"win+left"       = { action = "window.snap_left", id = "PW10", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+right"      = { action = "window.snap_right", id = "PW11", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+up"         = { action = "window.snap_maximize", id = "PW12", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+down"       = { action = "window.minimize", id = "PW13", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+
+# ---- System -----------------------------------------------------------------------------------------------------
+"tap:win"           = { action = "launcher.open", id = "PS01", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # Start; here the search
+"ctrl+escape"       = { action = "launcher.open", id = "PS02", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+s"             = { action = "launcher.open", id = "PS03", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+shift+escape" = { action = "system.force_quit", id = "PS04", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+alt+delete"   = { action = "system.force_quit", id = "PS05", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+l"             = { action = "system.lock_screen", id = "PS06", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+tab"           = { action = "desktop.mission_control", id = "PS07", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+d"             = { action = "desktop.show_desktop", id = "PS08", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+ctrl+left"     = { action = "desktop.space_left", id = "PS09", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+ctrl+right"    = { action = "desktop.space_right", id = "PS10", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+space"         = { action = "input.switch_language", id = "PS11", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+space"        = { action = "input.switch_language_previous", id = "PS12", note = "Chinese and Japanese input is switched with it; in editors it completes, on both systems" }
+"win+."             = { action = "input.emoji_picker", id = "PS13", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+v"             = { action = "clipboard.history", id = "PS14", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+
+# ---- Screenshots ------------------------------------------------------------------------------------------------
+# A Windows keyboard's PrintScreen arrives as F13 on a Mac, and an Apple keyboard has F13 in its place.
+"win+shift+s" = { action = "screenshot.region_to_clipboard", id = "PP01", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"f13"         = { action = "screenshot.region_to_clipboard", id = "PP02", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"win+f13"     = { action = "screenshot.screen_to_file", id = "PP03", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+
+# ---- Terminals (every member of group `terminals`) --------------------------------------------------------------
+[group.terminals.unbound]
+ctrl = { materialize = "macos:ctrl" }     # Ctrl is the shell's: Ctrl+C interrupts
+
+[group.terminals.bind]
+"ctrl+c"       = { action = "unbind", id = "PX01", protect = true, source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+v"       = { action = "edit.paste", id = "PX02", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+shift+c" = { action = "edit.copy", id = "PX03", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+shift+v" = { action = "edit.paste", id = "PX04", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+shift+a" = { action = "edit.select_all", id = "PX05", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+shift+f" = { action = "edit.find", id = "PX06", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+shift+t" = { action = "tab.new", id = "PX07", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+shift+n" = { action = "doc.new", id = "PX08", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+shift+w" = { action = "window.close", id = "PX09", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+="       = { action = "view.zoom_in", id = "PX10", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+-"       = { action = "view.zoom_out", id = "PX11", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"ctrl+0"       = { action = "view.zoom_reset", id = "PX12", source = ["https://learn.microsoft.com/windows/terminal/customize-settings/actions"] }
+"home"           = { send = "macos:ctrl+a", id = "PX13", note = "bash and zsh; Home and End scroll there" }
+"end"            = { send = "macos:ctrl+e", id = "PX14", note = "bash and zsh; Home and End scroll there" }
+"ctrl+backspace" = { send = "macos:ctrl+w", id = "PX15", note = "bash and zsh" }
+# What these keys are elsewhere, they are not here: the shell or the program gets Ctrl and the letter.
+"ctrl+x" = { action = "unbind", id = "PX2a" }
+"ctrl+z" = { action = "unbind", id = "PX2b" }
+"ctrl+y" = { action = "unbind", id = "PX2c" }
+"ctrl+a" = { action = "unbind", id = "PX2d" }
+"ctrl+f" = { action = "unbind", id = "PX2e" }
+"ctrl+n" = { action = "unbind", id = "PX2f" }
+"ctrl+h" = { action = "unbind", id = "PX2g" }
+"ctrl+t" = { action = "unbind", id = "PX2h" }
+"ctrl+w" = { action = "unbind", id = "PX2i" }
+
+# ---- Browsers ---------------------------------------------------------------------------------------------------
+[group.browsers.bind]
+"alt+left"          = { action = "nav.back", id = "PB01", source = ["https://support.google.com/chrome/answer/157179"] }
+"alt+right"         = { action = "nav.forward", id = "PB02", source = ["https://support.google.com/chrome/answer/157179"] }
+"alt+d"             = { action = "nav.address_bar", id = "PB03", source = ["https://support.google.com/chrome/answer/157179"] }
+"f6"                = { action = "nav.address_bar", id = "PB04", source = ["https://support.google.com/chrome/answer/157179"] }
+"f5"                = { send = "macos:cmd+r", id = "PB05", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+f5"           = { send = "macos:shift+cmd+r", id = "PB06", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+pageup"       = { action = "tab.prev", id = "PB07", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+pagedown"     = { action = "tab.next", id = "PB08", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+h"            = { action = "browser.history", id = "PB09", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+j"            = { action = "browser.downloads", id = "PB10", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+shift+o"      = { action = "browser.bookmarks_manager", id = "PB11", source = ["https://support.google.com/chrome/answer/157179"] }
+"f12"               = { action = "browser.devtools", id = "PB12", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+shift+i"      = { action = "browser.devtools", id = "PB13", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+shift+j"      = { action = "browser.devtools_console", id = "PB14", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+shift+c"      = { action = "browser.inspect", id = "PB15", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+u"            = { action = "browser.view_source", id = "PB16", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+shift+delete" = { action = "browser.clear_data", id = "PB17", source = ["https://support.google.com/chrome/answer/157179"] }
+"alt+home"          = { action = "browser.home_page", id = "PB18", source = ["https://support.google.com/chrome/answer/157179"] }
+"ctrl+k"            = { action = "browser.search_web", id = "PB19", source = ["https://support.google.com/chrome/answer/157179"] }
+
+# ---- Finder -----------------------------------------------------------------------------------------------------
+[group.file-managers.bind]
+"alt+up"    = { action = "nav.parent_folder", id = "PF01", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"alt+left"  = { action = "nav.back", id = "PF02", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"alt+right" = { action = "nav.forward", id = "PF03", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"alt+d"     = { action = "nav.go_to_folder", id = "PF04", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"ctrl+l"    = { action = "nav.go_to_folder", id = "PF05", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # Command+L would make an alias
+"alt+enter" = { action = "file.get_info", id = "PF06", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"delete"    = { action = "file.move_to_trash", id = "PF07", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+"f2"        = { send = "macos:enter", id = "PF08", source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }   # rename
+# Offered, off by default: a name that is being changed is confirmed with Enter as well.
+"enter" = { action = "file.open_selected", id = "PF09", enabled = false, source = ["https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"] }
+
+# ---- VS Code ----------------------------------------------------------------------------------------------------
+[app.vscode.bind]
+"ctrl+h"         = { action = "vscode:editor.action.startFindReplaceAction", id = "PV01", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"ctrl+shift+["   = { action = "vscode:editor.fold", id = "PV02", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"ctrl+shift+]"   = { action = "vscode:editor.unfold", id = "PV03", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"ctrl+`"         = { send = "macos:ctrl+`", id = "PV04", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }   # its terminal
+"ctrl+g"         = { send = "macos:ctrl+g", id = "PV05", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }   # go to a line
+"ctrl+tab"       = { send = "macos:ctrl+tab", id = "PV06", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"ctrl+shift+tab" = { send = "macos:ctrl+shift+tab", id = "PV07", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"alt+left"       = { send = "macos:ctrl+-", id = "PV08", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"alt+right"      = { send = "macos:ctrl+shift+-", id = "PV09", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"ctrl+up"        = { send = "macos:ctrl+pageup", id = "PV10", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }   # scrolls; Option+Up would move the line
+"ctrl+down"      = { send = "macos:ctrl+pagedown", id = "PV11", source = ["https://code.visualstudio.com/docs/reference/default-keybindings"] }
+"ctrl+shift+up"   = { action = "block", id = "PV12", note = "Option+Shift+Up would copy the line" }
+"ctrl+shift+down" = { action = "block", id = "PV13", note = "Option+Shift+Down would copy the line" }

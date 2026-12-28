@@ -1,0 +1,17 @@
+[package]
+name                   = "samehands-core"
+description            = "Pure, OS-independent Same Hands engine: key table, roles, chords, compiled keymap, engine state machine"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+publish.workspace      = true
+
+[lints]
+workspace = true
+
+[dependencies]
+arrayvec = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

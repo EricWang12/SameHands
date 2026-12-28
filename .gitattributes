@@ -1,0 +1,5 @@
+# LF everywhere: data files are compared byte for byte with their copies in docs/, and every
+# tool here reads LF. Batch files keep CRLF, which cmd.exe needs.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

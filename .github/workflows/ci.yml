@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo xtask ci
+
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo xtask ci
+      - name: Between two keyboards of the kernel
+        run: |
+          sudo modprobe -a uinput evdev || true
+          if [ -e /dev/uinput ]; then
+            sudo -E env "PATH=$PATH" cargo test --locked -p samehands-linux --test kernel -- --ignored
+          else
+            echo "::warning::No /dev/uinput here, so the tests with the kernel's keyboards did not run"
+          fi
+      - run: packaging/linux/build-deb.sh
+
+  # Nobody has run this version on a Mac yet, so it may fail without failing the rest: docs/mac.md
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: cargo xtask ci
+      - run: packaging/mac/build-app.sh
+      - run: '"target/package/Same Hands.app/Contents/MacOS/samehandsd" --self-test'

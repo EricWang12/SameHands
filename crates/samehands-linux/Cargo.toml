@@ -1,0 +1,22 @@
+[package]
+name                   = "samehands-linux"
+description            = "Same Hands Linux backend: takes the keyboards (evdev), types on one of its own (uinput), knows the app in front (GNOME Shell extension), D-Bus service, tray"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+publish.workspace      = true
+
+[lints]
+workspace = true
+
+[dependencies]
+samehands-core   = { workspace = true }
+samehands-config = { workspace = true }
+samehands-host   = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true }
+serde  = { workspace = true }
+zbus   = { workspace = true }
+ksni   = { workspace = true }

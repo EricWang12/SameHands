@@ -1,0 +1,49 @@
+# data/hosts/linux.toml -- reserved-chord facts for a Linux host (built-in only; facts, not preferences).
+# Same Hands reads the keyboards before the desktop does, so nothing is out of its reach there.
+version = 1
+
+[host]
+os         = "linux"
+convention = "win"
+
+[[reserved]]
+id         = "desktop-super-chords"
+level      = "os_default"
+physical   = "win+*"
+extra_mods = "any"
+reason     = "Desktop shortcuts"
+source     = ["https://help.gnome.org/users/gnome-help/stable/shell-keyboard-shortcuts.html"]
+verified   = true
+
+[[reserved]]
+id         = "window-switcher"
+level      = "os_default"
+physical   = "alt+tab"
+extra_mods = "any"
+reason     = "Switches between open windows"
+source     = ["https://help.gnome.org/users/gnome-help/stable/shell-keyboard-shortcuts.html"]
+verified   = true
+
+[[reserved]]
+id       = "close-window"
+level    = "os_default"
+physical = "alt+f4"
+reason   = "Closes the window"
+source   = ["https://help.gnome.org/users/gnome-help/stable/shell-windows-switching.html"]
+verified = true
+
+[[reserved]]
+id       = "log-out"
+level    = "os_default"
+physical = "ctrl+alt+delete"
+reason   = "Logs out"
+source   = ["https://help.gnome.org/users/gnome-help/stable/shell-keyboard-shortcuts.html"]
+verified = true
+
+[[reserved]]
+id       = "open-terminal"
+level    = "os_default"
+physical = "ctrl+alt+t"
+reason   = "Opens the terminal"
+source   = ["https://help.ubuntu.com/stable/ubuntu-help/shell-keyboard-shortcuts.html"]
+verified = true

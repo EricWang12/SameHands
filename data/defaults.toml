@@ -1,0 +1,28 @@
+# data/defaults.toml -- built-in defaults for [settings], [engine.windows] and [safety] (layer = builtin).
+# The values are the "Default" columns of docs/config-spec.md §3.3-§3.5. Set any key in samehands.toml to change it:
+# these tables merge key by key, and an invalid value falls back to the value here (the panic chord is never lost).
+# M2-only keys (apply_min_confidence, hide_mode) are not listed; their defaults arrive with M2.
+version = 1
+
+[settings]
+keys                  = "layout"          # key matching: "layout" | "position"
+degraded_notice       = "once"            # balloon for unsupported actions: "once" | "always" | "never"
+macro_max_steps       = 64                # steps, after nested actions are spliced
+macro_max_text        = 4096              # UTF-16 units
+macro_max_wait_ms     = 1000              # longest single wait_ms step
+macro_max_duration_ms = 3000              # sum of a script's waits
+
+[engine.windows]
+mask_vk                    = 0xE8         # key tapped before a bare Alt/Win/Shift release (allow-list: data/hosts/windows.toml)
+option_tap                 = "none"       # a lone Option tap with no tap:opt binding: "none" | "alt"
+mask_engine_releases       = true         # mask cases 1-3
+mask_bare_modifier_release = true         # mask cases 4-6
+foreign_injected           = "pass"       # other tools' injected input: "pass" | "translate"
+powertoys_kbm              = "shadow"     # PowerToys Keyboard Manager enabled with rows: start in Shadow
+echo_timeout_min_ms        = 50           # lost-echo write-off floor
+
+[safety]
+panic_chords         = [["ShiftLeft", "ShiftRight", "Escape"]]   # physical keys; the last one triggers
+second_press_pause   = true               # a second press within window_ms toggles pause
+window_ms            = 3000
+allow_no_panic_chord = false              # required (and warned at every start) for an empty panic_chords

@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+
+[ "$1" = configure ] || exit 0
+
+# The engine opens keyboards with the right of this group, and gives the right away at once.
+engine=/usr/lib/samehands/samehandsd
+if ! dpkg-statoverride --list $engine >/dev/null; then
+    chgrp input $engine
+    chmod 2755 $engine
+fi
+
+if [ -d /run/systemd/system ]; then
+    modprobe uinput || true
+    udevadm control --reload || true
+    udevadm trigger --settle --name-match=uinput || true
+    deb-systemd-invoke --user daemon-reload || true
+    # After an upgrade, an engine that runs goes on as the new one. (deb-systemd-invoke has no
+    # try-restart for users: it would ask the computer's own services.)
+    if [ -n "$2" ]; then
+        systemctl --no-legend --quiet list-units 'user@*' | sed -n -r 's/.*user@([0-9]+)\.service.*/\1/p' |
+            while read -r user; do
+                systemctl --quiet --user --machine "$user@" try-restart samehands.service </dev/null || true
+            done
+    fi
+fi

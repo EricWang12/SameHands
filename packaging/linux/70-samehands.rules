@@ -1,0 +1,3 @@
+# Same Hands types on a keyboard of its own. Its engine runs with the group "input", which can read
+# keyboards already; this lets the same group make one.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

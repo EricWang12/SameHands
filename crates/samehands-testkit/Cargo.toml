@@ -1,0 +1,18 @@
+[package]
+name                   = "samehands-testkit"
+description            = "Dev-only test kit: OS key model, stream DSL, golden scenarios against the built-in data"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+publish.workspace      = true
+
+[lints]
+workspace = true
+
+[dependencies]
+samehands-core   = { workspace = true }
+samehands-config = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

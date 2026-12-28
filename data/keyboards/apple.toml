@@ -1,0 +1,42 @@
+# data/keyboards/apple.toml  (built-in; same schema as [keyboard.<id>] in samehands.toml)
+version = 1
+
+[keyboard.apple]
+name            = "Apple keyboard (Magic Keyboard, MacBook)"
+physical_layout = "ansi"                  # ansi (M1) | iso | jis (M3)
+windows_key     = "MetaRight"             # key(s) that stay real Windows keys, or "none"
+below_hook      = "auto"                  # generate the Scancode Map from roles + windows_key + remap
+detect = [
+  { usb_vid = 0x05AC, usb_pid = 0x026C, usage = "keyboard" },
+  { bt_vid = 0x004C, bt_pid = 0x026C, usage = "keyboard" },
+]
+
+[keyboard.apple.roles.mac]                # physical key -> logical role (Mac conventions)
+MetaLeft   = "lcmd"
+MetaRight  = "rcmd"                       # replaced by the Windows-key role while windows_key names it
+AltLeft    = "lopt"
+AltRight   = "ropt"
+ControlLeft = "lctrl"                     # no ControlRight row: Apple keyboards have none, and under the
+                                          # default map hardware Right Ctrl IS Left Cmd
+ShiftLeft  = "lshift"
+ShiftRight = "rshift"
+Fn         = "fn"
+
+[keyboard.apple.roles.win]                # physical key -> Windows key (Windows shortcuts): Ctrl, Win and Alt
+AltLeft    = "lwin"                       # where a Windows keyboard has them. A key without a row, or with
+MetaLeft   = "lalt"                       # "none", is what it says.
+MetaRight  = "ralt"
+AltRight   = "rwin"
+
+[keyboard.apple.policy]
+option         = "native"
+tap_timeout_ms = 500
+cmd_scan       = "ControlRight"          # the Ctrl key that ⌘ becomes; not on a Mac
+
+[keyboard.apple.remap]                    # empty by default
+
+[keyboard.apple.invisible]
+windows = ["Fn"]                          # no Windows scan code without a vendor driver
+
+[keyboard.apple.labels]
+NumLock = "clear"

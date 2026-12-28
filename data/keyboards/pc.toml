@@ -1,0 +1,22 @@
+# data/keyboards/pc.toml  (built-in; same schema as [keyboard.<id>] in samehands.toml)
+version = 1
+
+[keyboard.pc]
+name            = "Windows keyboard"
+physical_layout = "ansi"
+windows_key     = "MetaRight"             # stays what it is, and so does every other key on the right
+
+[keyboard.pc.roles.mac]                   # Mac shortcuts: ⌃ ⌥ ⌘ in the places of a Mac keyboard
+MetaLeft    = "lopt"                      # The keyboard's own layout, with ⌘ on the Windows key:
+AltLeft     = "lcmd"                      # MetaLeft = "lcmd", AltLeft = "lopt"
+AltRight    = "ropt"                      # types characters in many languages (AltGr)
+ControlLeft = "lctrl"
+ShiftLeft   = "lshift"
+ShiftRight  = "rshift"
+
+[keyboard.pc.roles.win]                   # Windows shortcuts: every key is what it says
+
+[keyboard.pc.policy]                      # as for the Apple keyboard
+option         = "native"
+tap_timeout_ms = 500
+cmd_scan       = "ControlRight"

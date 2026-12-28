@@ -1,0 +1,50 @@
+name: Something does not work
+description: A shortcut does the wrong thing, a key is stuck, or the app misbehaves
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the keyboard is unusable right now, see [If the keyboard misbehaves](../blob/HEAD/docs/guide.md#if-the-keyboard-misbehaves) first, on Ubuntu [If you cannot type](../blob/HEAD/docs/linux.md#if-you-cannot-type).
+  - type: input
+    id: keys
+    attributes:
+      label: What did you press, and in which app?
+      placeholder: ⌘← in Notepad
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: keyboard
+    attributes:
+      label: Your keyboard
+      options: [Mac keyboard, Windows keyboard]
+    validations:
+      required: true
+  - type: dropdown
+    id: shortcuts
+    attributes:
+      label: Shortcuts you chose
+      options: [Mac shortcuts, Windows shortcuts]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Version of Same Hands, version of Windows or Ubuntu, keyboard layout
+      placeholder: 0.1.0, Windows 11 25H2, US English
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: What Same Hands says about itself
+      description: |
+        In PowerShell: `& "$env:ProgramFiles\samehands\samehands.exe" status`. On Ubuntu, in a terminal: `samehands status`
+        It contains no typed text. The path of your settings file can show your user name; you may remove it.
+      render: text

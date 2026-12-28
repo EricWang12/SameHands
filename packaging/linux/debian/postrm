@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    # As the kernel makes it; what the rules of other packages say about it comes after that.
+    if [ -c /dev/uinput ]; then
+        chown root:root /dev/uinput && chmod 600 /dev/uinput || true
+    fi
+    udevadm control --reload || true
+    udevadm trigger --settle --name-match=uinput || true
+    deb-systemd-invoke --user daemon-reload || true
+fi

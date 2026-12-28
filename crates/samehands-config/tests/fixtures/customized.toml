@@ -1,0 +1,73 @@
+#:schema ./.samehands.schema.json
+# %APPDATA%\samehands\samehands.toml -- a settings file somebody has made their own.
+# Every built-in behaviour is a default in this same format: `samehands data dump <dir>` prints them all.
+# To change one, copy its row here and edit it; to remove one, set it to "unbind" (or "block"),
+# or switch built-in rows off/on by id with [rows] disable = ["W03a"] / enable = [...].
+version = 1
+
+[profile]
+shortcuts  = "mac"
+convention = "mac"
+keyboard   = "apple"
+
+[keyboard.apple]
+windows_key = "MetaRight"                 # Right Cmd = the real Windows key (Start, Win+E, Win+L ...).
+                                          # "none" = both Cmd keys act as Cmd; or another key, e.g. "AltRight";
+                                          # or several, e.g. ["MetaRight", "CapsLock"].
+                                          # M1: run `samehands scancode-map apply` and Restart after changing it;
+                                          # until the Restart every key keeps its current behaviour.
+
+# --- Habits carried over from PowerToys Keyboard Manager (delete any row you do not want) ---
+[bind]
+"f17" = { action = "media.volume_down", id = "KY06" }
+"f18" = { action = "media.volume_up", id = "KY07" }
+"f19" = { action = "system.sleep", id = "KY08" }   # VK_SLEEP, sent after F19 is released
+
+# Maccy is macOS-only; this opens Windows' built-in clipboard history (Win+V); CopyQ is a cross-platform Maccy-like alternative.
+[bind."opt+cmd+v"]
+action = "clipboard.history"              # Win+V
+only   = ["windows"]                      # macOS keeps Option+Cmd+V (Finder move, Paste Style)
+id     = "U04"
+
+[bind."cmd+;"]
+action = "input.emoji_picker"             # Win+. ; Ctrl+Cmd+Space (Mac standard, row E15) also opens it
+only   = ["windows"]                      # macOS keeps Cmd+; (Find misspelled words)
+id     = "U03"
+
+[bind."opt+cmd+left"]
+action = "window.snap_left"               # Win+Left in ALL apps; browser tabs stay on Shift+Cmd+[ and Ctrl+Tab
+only   = ["windows"]                      # delete `only` to tile on the Mac too (M5)
+id     = "U05a"
+
+[bind."opt+cmd+right"]
+action = "window.snap_right"              # Win+Right
+only   = ["windows"]
+id     = "U05b"
+
+# Not carried over on purpose: Shift+Cmd+S stays Save As (Mac standard); Shift+Cmd+4 is the region
+# screenshot (Win+Shift+S) in the base profile, which also fixes the PowerToys Win+Ctrl+S slip.
+
+# Optional launcher chord (unbound by default; the real Windows key opens Start/Search):
+# [bind."opt+space"]
+# action = "launcher.open"                # Win+S
+
+# Offered rows that ship switched off (F13 = region screenshot, F16 = mute; C07, C08, C09, C11 = the Emacs keys
+# Ctrl+D delete forward, Ctrl+H delete back, Ctrl+K kill to the line end, Ctrl+O open a line, and B18 =
+# Cmd+Forward Delete to the line end: off by default because outside a text field they delete or open the
+# selected files, mail, cells or slides; File Explorer and the desktop still swallow Ctrl+D, Ctrl+K and B18):
+# [rows]
+# enable = ["KY02", "KY05", "C07", "C08", "C09", "C11", "B18"]
+
+# PowerShell-only Windows Terminal users: give Cmd+Z back to PSReadLine Undo (blocked in terminals by default,
+# because a WSL tab would receive Ctrl+Z = suspend):
+# [[action."edit.undo".scoped]]
+# scope        = "app:windows-terminal"
+# impl.windows = { chord = "ctrl+z" }
+
+# Games: the engine unhooks while a listed game is in front. Uncomment and list executables
+# (an empty list would match nothing and only raise SH3018):
+# [group.games.match]
+# windows = { exe = ["eldenring.exe"] }
+
+[safety]
+panic_chords = [["ShiftLeft", "ShiftRight", "Escape"]]   # press: reset keyboard; press again within 3 s: pause

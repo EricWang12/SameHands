@@ -1,0 +1,7 @@
+{
+  "uuid": "samehands@samehands.github.io",
+  "name": "Same Hands",
+  "description": "Tells Same Hands which app is in front, so that a shortcut can mean the right thing there.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "session-modes": ["user", "unlock-dialog"]
+}

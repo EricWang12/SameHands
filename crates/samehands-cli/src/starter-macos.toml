@@ -1,0 +1,14 @@
+# Same Hands settings: ~/Library/Application Support/samehands/samehands.toml
+# The settings app edits this file and keeps your comments; a saved change works within a second.
+# Every built-in shortcut has this same form: `samehands data dump <folder>` writes them all out.
+# To change one, copy its row here. "unbind" gives the keys back to the Mac, "block" makes them do nothing,
+# and [rows] switches built-in rows by id: disable = [...], enable = [...].
+version = 1
+
+[profile]
+shortcuts  = "windows"
+convention = "win"
+keyboard   = "apple"
+
+[safety]
+panic_chords = [["ShiftLeft", "ShiftRight", "Escape"]]   # resets the keyboard; again within 3 s pauses Same Hands

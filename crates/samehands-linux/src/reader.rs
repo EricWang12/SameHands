@@ -1,0 +1,418 @@
+//! The thread that has the keyboards. It takes them when it is told to, gives their keys to the engine,
+//! and lets them go again. If it ends for any reason, the kernel lets them go.
+
+use crate::keyboards::{self, Change, Changes, Keyboard, Kind};
+use crate::sys::{self, Event, Repeat, Rights, kind, now_ms, now_us};
+use crate::translate::{Translator, Work};
+use crate::typist::{self, Typist};
+use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
+use rustix::fd::{AsFd, OwnedFd};
+use samehands_core::context::ContextView;
+use samehands_core::{Control, EngineConfig, EngineEvent, RunMode};
+use std::collections::VecDeque;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+
+/// How often to try again to take a keyboard.
+const RETRY_MS: u64 = 1000;
+/// How often the engine looks at its clock while something is held.
+const TICK_MS: u64 = 250;
+
+pub enum Cmd {
+    Control(Control),
+    /// Whether the keyboards are ours.
+    Take(bool),
+    /// The user wants every key up. Unlike everything else that lets go of the keys, this one types: the
+    /// user is there, so it wakes no screen.
+    LetGo,
+    Repeat(Repeat),
+    /// From now on keys (and whether they came up) go there and nowhere else, until nobody listens there.
+    Record(Sender<(u16, bool)>),
+    /// Answer by setting [`Shared::pong`].
+    Ping(u64),
+    End,
+}
+
+/// The keyboards, in numbers.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Count {
+    pub found: usize,
+    pub taken: usize,
+    /// Another program has one.
+    pub busy: bool,
+    /// We may not open one.
+    pub refused: bool,
+}
+
+pub enum News {
+    Engine(EngineEvent),
+    Mode(RunMode),
+    Keyboards(Count),
+}
+
+/// What other threads tell this one.
+pub struct Shared {
+    /// The app in front, as a packed [`ContextView`].
+    pub context: AtomicU64,
+    /// The lights that are on, one bit for each.
+    pub lights: AtomicU64,
+    pub pong: AtomicU64,
+    cmds: Mutex<VecDeque<Cmd>>,
+    wake: OwnedFd,
+}
+
+impl Shared {
+    pub fn new() -> io::Result<Arc<Shared>> {
+        Ok(Arc::new(Shared {
+            context: AtomicU64::new(0),
+            lights: AtomicU64::new(0),
+            pong: AtomicU64::new(now_ms()),
+            cmds: Mutex::default(),
+            wake: eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)?,
+        }))
+    }
+
+    pub fn send(&self, cmd: Cmd) {
+        self.cmds.lock().unwrap_or_else(PoisonError::into_inner).push_back(cmd);
+        let _ = rustix::io::write(&self.wake, &1u64.to_ne_bytes());
+    }
+
+    fn commands(&self) -> VecDeque<Cmd> {
+        let _ = rustix::io::read(&self.wake, &mut [0; 8]);
+        std::mem::take(&mut self.cmds.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn light(&self, code: u16) -> bool {
+        self.lights.load(Ordering::Relaxed) & (1 << code) != 0
+    }
+}
+
+struct Reader {
+    shared: Arc<Shared>,
+    rights: Rights,
+    any: bool,
+    changes: Changes,
+    /// Where the desktop turns our keyboard's lights on and off. It does so for every keyboard.
+    lights: OwnedFd,
+    keyboards: Vec<Keyboard>,
+    /// What was read and is still to come, in the order in which it happened, and whether it is of a
+    /// keyboard with a pointer.
+    events: Vec<(Event, bool)>,
+    translator: Translator,
+    typist: Sender<Work>,
+    work: Vec<Work>,
+    tell: Box<dyn FnMut(News) + Send>,
+    take: bool,
+    ready_ms: u64,
+    repeat: Option<Repeat>,
+    recording: Option<Sender<(u16, bool)>>,
+    busy: bool,
+    refused: bool,
+    told: Option<Count>,
+    mode: RunMode,
+}
+
+#[derive(Clone, Copy)]
+pub struct Options {
+    /// Also take keyboards that a program made. Only tests want that.
+    pub any: bool,
+    /// How long the desktop needs to find our keyboard; what is typed on it before is lost.
+    pub settle_ms: u64,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { any: false, settle_ms: 700 }
+    }
+}
+
+/// Start the thread. The keyboards stay where they are until [`Cmd::Take`].
+pub fn start(
+    shared: Arc<Shared>,
+    cfg: Arc<EngineConfig>,
+    rights: Rights,
+    typist: &Typist,
+    work: Sender<Work>,
+    options: Options,
+    tell: impl FnMut(News) + Send + 'static,
+) -> io::Result<JoinHandle<()>> {
+    let translator = Translator::new(cfg);
+    let mut reader = Reader {
+        shared,
+        rights,
+        any: options.any,
+        changes: Changes::watch()?,
+        lights: typist.lights()?,
+        keyboards: Vec::new(),
+        events: Vec::new(),
+        mode: translator.run_mode(),
+        translator,
+        typist: work,
+        work: Vec::new(),
+        tell: Box::new(tell),
+        take: false,
+        ready_ms: now_ms() + options.settle_ms,
+        repeat: None,
+        recording: None,
+        busy: false,
+        refused: false,
+        told: None,
+    };
+    std::thread::Builder::new().name("ku-keys".into()).spawn(move || {
+        let run = std::panic::AssertUnwindSafe(|| reader.run());
+        if std::panic::catch_unwind(run).is_err() {
+            // The keyboards must not stay with a program that does nothing with them.
+            crate::log_error!("the thread that has the keyboards failed");
+            std::process::exit(3);
+        }
+    })
+}
+
+impl Reader {
+    fn run(&mut self) {
+        self.look_at_all();
+        loop {
+            self.take_or_let_go();
+            self.report();
+            let ready = self.wait();
+            if ready[0] && !self.commands() {
+                break;
+            }
+            if !self.translator.is_idle() {
+                self.control(Control::Tick { now_ms: now_ms() });
+            }
+            if ready[2] {
+                self.read_lights();
+            }
+            if ready[1] {
+                // Then the list is another one.
+                self.look_at_changes();
+                continue;
+            }
+            if ready[3..].contains(&true) || !self.events.is_empty() {
+                self.read();
+            }
+        }
+        self.let_go();
+    }
+
+    /// Wait until something happens. For each file: whether there is something to read.
+    fn wait(&self) -> Vec<bool> {
+        let of = |fd| PollFd::from_borrowed_fd(fd, PollFlags::IN);
+        let mut files = vec![of(self.shared.wake.as_fd()), of(self.changes.as_fd()), of(self.lights.as_fd())];
+        files.extend(self.keyboards.iter().map(|k| of(k.as_fd())));
+        let retry = self.take && self.keyboards.iter().any(|k| !k.is_taken());
+        let retry = retry.then(|| match self.ready_ms.saturating_sub(now_ms()) {
+            0 => RETRY_MS,
+            wait => wait,
+        });
+        let tick = (!self.translator.is_idle()).then_some(TICK_MS);
+        let more = (!self.events.is_empty()).then_some(0);
+        let limit = retry.into_iter().chain(tick).chain(more).min();
+        let limit =
+            limit.map(|ms| Timespec { tv_sec: (ms / 1000) as i64, tv_nsec: (ms % 1000 * 1_000_000) as i64 });
+        match poll(&mut files, limit.as_ref()) {
+            Ok(_) => files.iter().map(|f| !f.revents().is_empty()).collect(),
+            Err(_) => vec![false; files.len()],
+        }
+    }
+
+    /// `false` at the end.
+    fn commands(&mut self) -> bool {
+        for cmd in self.shared.commands() {
+            match cmd {
+                Cmd::Control(c) => self.control(c),
+                Cmd::Take(take) => self.take = take,
+                Cmd::LetGo => {
+                    self.everything_up();
+                    let _ = self.typist.send(Work::Modifiers);
+                }
+                Cmd::Repeat(r) => {
+                    self.repeat = Some(r);
+                    self.keyboards.iter().for_each(|k| k.set_repeat(r));
+                }
+                Cmd::Record(to) => {
+                    self.everything_up();
+                    self.recording = Some(to);
+                }
+                Cmd::Ping(t) => self.shared.pong.store(t, Ordering::Release),
+                Cmd::End => return false,
+            }
+        }
+        true
+    }
+
+    fn control(&mut self, c: Control) {
+        self.translator.control(c, &mut self.work);
+        self.type_it();
+    }
+
+    fn everything_up(&mut self) {
+        self.translator.control(Control::HardRelease, &mut self.work);
+        self.work.push(Work::AllUp);
+        self.type_it();
+    }
+
+    fn type_it(&mut self) {
+        for w in self.work.drain(..) {
+            let _ = self.typist.send(w);
+        }
+        while let Some(e) = self.translator.next_event() {
+            if e == EngineEvent::PanicReset {
+                let _ = self.typist.send(Work::Modifiers);
+            }
+            (self.tell)(News::Engine(e));
+        }
+        let mode = self.translator.run_mode();
+        if std::mem::replace(&mut self.mode, mode) != mode {
+            (self.tell)(News::Mode(mode));
+        }
+    }
+
+    fn look_at_all(&mut self) {
+        keyboards::devices().into_iter().for_each(|path| self.look_at(path));
+    }
+
+    fn look_at(&mut self, path: PathBuf) {
+        if self.keyboards.iter().any(|k| k.path == path) {
+            return;
+        }
+        match Keyboard::open(&path, &self.rights, self.any) {
+            Ok(Some(k)) if k.name == typist::NAME => {}
+            Ok(Some(k)) => {
+                crate::log_info!("found the keyboard {} ({})", k.name, path.display());
+                self.keyboards.push(k);
+            }
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => self.refused = true,
+            // Not a keyboard, or gone already.
+            Ok(None) | Err(_) => {}
+        }
+    }
+
+    fn look_at_changes(&mut self) {
+        for change in self.changes.read() {
+            match change {
+                Change::Here(path) => self.look_at(path),
+                Change::Gone(path) => self.lose(&path),
+                Change::Many => self.look_at_all(),
+            }
+        }
+    }
+
+    /// A keyboard was unplugged. What is down on it never comes up.
+    fn lose(&mut self, path: &Path) {
+        let Some(i) = self.keyboards.iter().position(|k| k.path == path) else { return };
+        let k = self.keyboards.remove(i);
+        crate::log_info!("the keyboard {} is gone", k.name);
+        if k.is_taken() && !k.is_idle() {
+            self.everything_up();
+        }
+    }
+
+    fn take_or_let_go(&mut self) {
+        if !self.take {
+            self.let_go();
+            return;
+        }
+        if now_ms() < self.ready_ms {
+            return;
+        }
+        self.busy = false;
+        for k in self.keyboards.iter_mut().filter(|k| !k.is_taken()) {
+            match k.take() {
+                Ok(true) => {
+                    crate::log_info!("took {}", k.name);
+                    if let Some(r) = self.repeat {
+                        k.set_repeat(r);
+                    }
+                }
+                Ok(false) => {}
+                Err(e) if e.kind() == io::ErrorKind::ResourceBusy => self.busy = true,
+                Err(e) => crate::log_warn!("{} cannot be taken: {e}", k.name),
+            }
+        }
+    }
+
+    fn let_go(&mut self) {
+        self.busy = false;
+        if self.keyboards.iter().any(Keyboard::is_taken) {
+            self.recording = None;
+            self.events.clear();
+            self.everything_up();
+            self.keyboards.iter_mut().for_each(Keyboard::let_go);
+            crate::log_info!("let the keyboards go");
+        }
+    }
+
+    fn report(&mut self) {
+        let count = Count {
+            found: self.keyboards.len(),
+            taken: self.keyboards.iter().filter(|k| k.is_taken()).count(),
+            busy: self.busy,
+            refused: self.refused && self.keyboards.is_empty(),
+        };
+        if self.told.replace(count) != Some(count) {
+            (self.tell)(News::Keyboards(count));
+        }
+    }
+
+    fn read_lights(&mut self) {
+        let mut buf = [0; sys::EVENT_SIZE * 16];
+        while let Ok(n @ 1..) = rustix::io::read(&self.lights, &mut buf) {
+            let events = buf[..n].as_chunks().0.iter().map(Event::from_bytes);
+            for e in events.filter(|e| e.kind == kind::LED) {
+                let lights = self.shared.lights.load(Ordering::Relaxed) & !(1 << e.code);
+                self.shared.lights.store(lights | (e.value as u64 & 1) << e.code, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// The halves of a split keyboard are two keyboards: Shift on one of them is for the letter on the
+    /// other. So their events are put in order, and what comes while they are read waits for the next time.
+    fn read(&mut self) {
+        let until = now_us();
+        let mut gone = Vec::new();
+        for k in &mut self.keyboards {
+            let mut events = Vec::new();
+            if k.read(&mut events).is_err() {
+                gone.push(k.path.clone());
+            }
+            // Of the others the desktop has the keys.
+            if k.is_taken() {
+                self.events.extend(events.into_iter().map(|e| (e, k.kind == Kind::WithPointer)));
+            }
+        }
+        self.events.sort_by_key(|(e, _)| e.t_us);
+        let later = self.events.split_off(self.events.partition_point(|(e, _)| e.t_us <= until));
+        let mut pointer = Vec::new();
+        for (e, with_pointer) in std::mem::replace(&mut self.events, later) {
+            match e.kind {
+                kind::KEY if !sys::is_button(e.code) => self.key(&e),
+                kind::KEY | kind::REL if with_pointer => pointer.push(e),
+                kind::SYN if !pointer.is_empty() => {
+                    self.work.push(Work::Pointer(std::mem::take(&mut pointer)));
+                    self.type_it();
+                }
+                _ => {}
+            }
+        }
+        gone.iter().for_each(|path| self.lose(path));
+    }
+
+    fn key(&mut self, e: &Event) {
+        if let Some(to) = &self.recording {
+            // A held key is one key. If nobody listens any more, this one is for the app again.
+            if e.value == 2 || to.send((e.code, e.value == 0)).is_ok() {
+                return;
+            }
+            self.recording = None;
+        }
+        let context = ContextView::unpack(self.shared.context.load(Ordering::Acquire));
+        self.translator.key(e, context, &mut self.work);
+        self.type_it();
+    }
+}
