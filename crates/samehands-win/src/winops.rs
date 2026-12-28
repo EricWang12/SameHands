@@ -60,7 +60,9 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows_sys::Win32::System::Variant::{VT_EMPTY, VT_LPWSTR};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_MOUSE, IsWindowEnabled, MOUSEINPUT, SendInput,
+};
 use windows_sys::Win32::UI::Shell::PropertiesSystem::SHGetPropertyStoreForWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetForegroundWindow,
@@ -849,6 +851,7 @@ fn activate(win: HWND, ring: &[HWND]) -> Activation {
         unsafe { ShowWindowAsync(win, SW_RESTORE) };
     }
     let target = focus_window(win, ring);
+    become_last_input();
     // SAFETY: plain call. This thread owns no windows and is attached to no other thread's input,
     // so Windows switches the foreground and posts the activation to the app's thread without
     // waiting for it. Nonzero means the request was accepted: the activation itself completes
@@ -857,6 +860,16 @@ fn activate(win: HWND, ring: &[HWND]) -> Activation {
         return Activation::Accepted;
     }
     retry_attached(target)
+}
+
+/// Windows lets only the program that had the last input choose the window in front. That was the
+/// keyboard, whose key we swallowed. A mouse event without movement or button makes it us; no window
+/// and no hook sees anything of it.
+fn become_last_input() {
+    let nothing = MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: 0, time: 0, dwExtraInfo: 0 };
+    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: nothing } };
+    // SAFETY: one valid INPUT and its size.
+    unsafe { SendInput(1, &input, size_of::<INPUT>() as i32) };
 }
 
 /// The foreground-lock fallback, after `SetForegroundWindow(target)` returned zero: raise `target`

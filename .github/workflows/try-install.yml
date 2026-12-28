@@ -22,6 +22,7 @@ jobs:
           $logs = Get-ChildItem qa/sandbox/results -Recurse -Filter 'samehandsd-2*.log' | Where-Object FullName -Match 'after-e2e'
           "`n<h2>Engine</h2><pre>" | Add-Content $env:GITHUB_STEP_SUMMARY
           $logs | Get-Content | Select-Object -Last 400 | ForEach-Object { $_ -replace '<', '&lt;' } | Add-Content $env:GITHUB_STEP_SUMMARY
+          Get-ChildItem qa/sandbox/results -Recurse -Filter '*e2e-driver.out.txt' | Get-Content | Where-Object { $_ -match 'DIAG' } | ForEach-Object { $_ -replace '<', '&lt;' } | Add-Content $env:GITHUB_STEP_SUMMARY
           '</pre>' | Add-Content $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7
         if: always()

@@ -114,6 +114,7 @@ impl CtxState {
         // SAFETY: no preconditions.
         let hwnd = unsafe { GetForegroundWindow() };
         let facts = app_facts(hwnd);
+        crate::log_info!("DIAG {} front {hwnd:p} {} {}", crate::util::now_ms() % 1_000_000, facts.exe_name, facts.window_class);
         // Foreground keyboard layout for the injector's VK -> scan translation.
         let mut pid = 0u32;
         // SAFETY: valid out pointer.
@@ -215,13 +216,14 @@ fn unhook(hook: HWINEVENTHOOK) {
 unsafe extern "system" fn win_event_proc(
     _hook: HWINEVENTHOOK,
     event: u32,
-    _hwnd: HWND,
+    hwnd: HWND,
     _id_object: i32,
     _id_child: i32,
     _thread: u32,
     _time: u32,
 ) {
     if event == EVENT_SYSTEM_FOREGROUND {
+        crate::log_info!("DIAG {} event {hwnd:p}", crate::util::now_ms() % 1_000_000);
         let _ = std::panic::catch_unwind(|| with_state(CtxState::resolve_foreground));
     } else if event == EVENT_OBJECT_FOCUS {
         let _ = std::panic::catch_unwind(|| with_state(CtxState::ask));

@@ -67,6 +67,11 @@ fn open_window(class: &str, mut spawn: impl FnMut(), timeout_ms: u64) -> Option<
     }
 }
 
+fn tick() -> u64 {
+    // SAFETY: no preconditions.
+    unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() % 1_000_000 }
+}
+
 fn open_notepads(n: usize) -> Vec<HWND> {
     (0..n)
         .filter_map(|_| {
@@ -120,13 +125,17 @@ pub fn input(
             report.push(Check::skip("input", s.name, "required window not available in the sandbox"));
             continue;
         };
-        if !winutil::focus(hwnd) {
+        println!("DIAG {} before {} wants {hwnd:p} front {}", tick(), s.name, winutil::front_name());
+        let there = winutil::focus(hwnd);
+        println!("DIAG {} focus {there} front {}", tick(), winutil::front_name());
+        if !there {
             let front = winutil::front_name();
             report.push(Check::fail("input", s.name, "its window in front", front, "nothing was typed"));
             continue;
         }
         winutil::pump_messages(80);
         recorder.reset();
+        println!("DIAG {} typing, front {}", tick(), winutil::front_name());
         inject_stream(cfg, s.stream);
         winutil::pump_messages(QUIESCE_MS);
         let recorded = render::render_stream(&recorder.take());
