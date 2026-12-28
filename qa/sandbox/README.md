@@ -14,11 +14,13 @@ One run builds the real binaries, starts a sandbox, installs Same Hands there, d
 | `.stage/` | generated, git-ignored | the binaries and scripts the sandbox sees, read-only |
 | `results/<yyyyMMdd-HHmmss>/` | generated, git-ignored | one folder per run |
 
+The checks also run on GitHub for every pull request (the job `install` in `.github/workflows/ci.yml`), without a sandbox: the computer there is made for one job and deleted after it.
+
 ## Safety interlocks
 
 - **Nothing runs on your PC except the build.** `run-sandbox-tests.ps1` runs `cargo`, writes under `qa\sandbox\` and starts Windows Sandbox. It never writes the registry, never creates tasks, never installs anything and never enables Windows features; it only prints how to turn Windows Sandbox on. It refuses to run inside the sandbox.
-- **`inside.ps1` refuses to run outside Windows Sandbox.** It checks that both `%USERNAME%` and the process token are `WDAGUtilityAccount` (the sandbox's account) before it does anything, and exits 2 otherwise.
-- **The end-to-end driver has its own lock.** `samehands-e2e.exe` refuses (exit 2) unless `USERNAME` is `WDAGUtilityAccount` and `SAMEHANDS_E2E_SANDBOX=1`. `inside.ps1` sets that variable only in the environment of the driver's process.
+- **`inside.ps1` refuses to run on a computer that is kept.** It checks that both `%USERNAME%` and the process token are `WDAGUtilityAccount` (the sandbox's account), or that the computer is one of GitHub Actions (`runneradmin`, `GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted`), before it does anything, and exits 2 otherwise.
+- **The end-to-end driver has its own lock.** `samehands-e2e.exe` refuses (exit 2) unless the same holds and `SAMEHANDS_E2E_SANDBOX=1`. `inside.ps1` sets that variable only in the environment of the driver's process.
 - **The test daemon is never installed.** `samehandsd-e2e.exe` (samehandsd built with the `e2e` cargo feature, which treats tagged injected input as physical) is staged for the driver only. Check C11 fails if any `*e2e*` file lands in Program Files, and checks that the installed `samehandsd.exe` is byte-identical to the normal release build.
 - **The sandbox is locked down.** Networking, vGPU, audio and video input, clipboard and printer redirection are disabled. The stage is mapped read-only; only the run's results folder is writable.
 - **Nothing persists.** At the end `inside.ps1` shuts the sandbox down, which discards it (unless `-KeepOpen`). Closing the sandbox window at any time does the same.

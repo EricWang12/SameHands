@@ -427,9 +427,14 @@ if (-not $ResultsRoot) { $ResultsRoot = Join-Path $KitDir 'results' }
 $ResultsRoot = [System.IO.Path]::GetFullPath($ResultsRoot)
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
+# On a computer of GitHub Actions, which is deleted after the job, the checks run without a sandbox.
+$onRunner = $env:USERNAME -eq 'runneradmin' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted'
+
 Write-Step 'Windows Sandbox'
 $launcher = Get-SandboxLauncher
-if ($launcher.Available) {
+if ($onRunner) {
+    Write-Host 'not needed: this computer is deleted after the job'
+} elseif ($launcher.Available) {
     if ($launcher.Exe) { Write-Host ('found ' + $launcher.Exe) }
     if ($launcher.Wsb) { Write-Host ('found the wsb command line ' + $launcher.Wsb) }
 } else {
@@ -510,12 +515,16 @@ $manifest = [ordered]@{
 [System.IO.File]::WriteAllText((Join-Path $StageDir 'manifest.json'), (ConvertTo-Json -InputObject $manifest -Depth 6), $utf8)
 Write-Host ('commit {0} on {1}{2}' -f $git.commit, $git.branch, $(if ($git.dirty) { ' (with uncommitted changes)' } else { '' }))
 
-Write-Step 'Starting Windows Sandbox'
-Write-Host ('configuration ' + $wsbPath)
+Write-Step $(if ($onRunner) { 'Running the checks on this computer' } else { 'Starting Windows Sandbox' })
+if (-not $onRunner) { Write-Host ('configuration ' + $wsbPath) }
 Write-Host ('results       ' + $ResultsDir)
 $launched = $false
 try {
-    if ($launcher.Exe) { $null = Start-Process -FilePath $launcher.Exe -ArgumentList ('"' + $wsbPath + '"') -PassThru }
+    if ($onRunner) {
+        $inside = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Results "{1}" -KeepOpen -E2ETimeoutMinutes {2}' -f (Join-Path $StageDir 'inside.ps1'), $ResultsDir, $E2ETimeoutMinutes
+        $null = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $inside -PassThru
+    }
+    elseif ($launcher.Exe) { $null = Start-Process -FilePath $launcher.Exe -ArgumentList ('"' + $wsbPath + '"') -PassThru }
     else { $null = Start-Process -FilePath $wsbPath -PassThru }
     $launched = $true
 } catch {

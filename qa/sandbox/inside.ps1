@@ -27,7 +27,7 @@
     last, done.json. Then it shuts the sandbox down unless -KeepOpen.
 
     Interlock: it refuses to run unless the account is WDAGUtilityAccount (Windows Sandbox's
-    account), because it writes HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layout\Scancode Map,
+    account) or the computer is one that GitHub Actions made for this job, because it writes HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layout\Scancode Map,
     installs to Program Files and registers a logon task.
 
     This file must stay ASCII: Windows PowerShell 5.1 reads a script without a BOM in the ANSI
@@ -60,12 +60,14 @@ param(
     [int]$E2ETimeoutMinutes = 15
 )
 
-# ---- Interlock: Windows Sandbox only. Nothing above this line touches the machine. ------------
+# ---- Interlock: machines that are thrown away only. Nothing above this line touches the machine. --
 $SandboxAccount = 'WDAGUtilityAccount'
 $tokenAccount = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $isSandboxAccount = ($env:USERNAME -eq $SandboxAccount) -and $tokenAccount.EndsWith('\' + $SandboxAccount, [System.StringComparison]::OrdinalIgnoreCase)
-if (-not $isSandboxAccount) {
-    Write-Host ('inside.ps1 refuses to run here (user {0}): it runs only inside Windows Sandbox, as {1}.' -f $env:USERNAME, $SandboxAccount)
+# A computer of GitHub Actions: made for one job, deleted after it.
+$isRunner = $env:USERNAME -eq 'runneradmin' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted'
+if (-not $isSandboxAccount -and -not $isRunner) {
+    Write-Host ('inside.ps1 refuses to run here (user {0}): it runs only inside Windows Sandbox, as {1}, or on a computer of GitHub Actions.' -f $env:USERNAME, $SandboxAccount)
     Write-Host 'It writes the Scancode Map, installs Same Hands and registers a logon task. On your PC, run'
     Write-Host 'qa\sandbox\run-sandbox-tests.ps1 instead: it starts a disposable sandbox that runs this script.'
     exit 2
@@ -77,7 +79,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 if (-not $Stage) { $Stage = $PSScriptRoot }
 $WorkDir = [System.IO.Path]::GetFullPath($WorkDir).TrimEnd('\')
-if (-not ((Split-Path -Leaf $WorkDir) -like 'Same Hands*') -or $WorkDir.Length -lt 6) {
+if (-not ((Split-Path -Leaf $WorkDir) -like 'samehands*') -or $WorkDir.Length -lt 6) {
     Write-Host "inside.ps1: -WorkDir must be a folder whose name starts with 'samehands' (got $WorkDir)."
     exit 2
 }
@@ -1062,7 +1064,7 @@ $runOk = $false
 try {
     Invoke-Check -Id 'S00' -Name 'sandbox environment, elevation and stage integrity' -Body {
         param($c)
-        Assert-Check $c 'running as the Windows Sandbox account' ($env:USERNAME -eq $SandboxAccount) $env:USERNAME
+        Assert-Check $c 'on a machine that is thrown away' ($isSandboxAccount -or $isRunner) $env:USERNAME
         $principal = New-Object System.Security.Principal.WindowsPrincipal([System.Security.Principal.WindowsIdentity]::GetCurrent())
         Assert-Check $c 'elevated (admin commands would otherwise wait for a UAC prompt)' ($principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) ''
         Assert-Check $c '64-bit PowerShell (Program Files and HKLM without redirection)' ([System.Environment]::Is64BitProcess) $env:ProgramFiles
