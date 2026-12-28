@@ -106,3 +106,71 @@ pub fn all() -> FontDefinitions {
     f.families.insert(icons(), chain(&["fluent", "mdl2", "phosphor"]));
     f
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::FontId;
+    use eframe::egui::epaint::text::{Fonts, TextOptions};
+    use samehands_config::builtin::starter;
+    use samehands_config::shortcuts::library;
+    use samehands_core::Os;
+
+    /// All that the window writes besides ASCII. Everything else is a picture (`icons`), because the fonts
+    /// for text are those of the system, and no two systems have the same.
+    const SIGNS: &str = "·’“”•…←↑→↓⇧⇪⌃⌘⌥";
+
+    fn foreign(text: &str) -> String {
+        text.chars().filter(|c| !c.is_ascii() && !SIGNS.contains(*c)).collect()
+    }
+
+    /// A source file without its comments and its tests.
+    fn written(source: &str) -> String {
+        let code = source.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        code.lines().map(|l| l.split("//").next().unwrap_or_default()).collect()
+    }
+
+    fn sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            match e.path() {
+                p if p.is_dir() => sources(&p, out),
+                p if p.extension().is_some_and(|x| x == "rs") => out.push(p),
+                _ => {}
+            }
+        }
+    }
+
+    /// A ✕ was once written as text. Windows and Ubuntu have it in their fonts, a Mac has not.
+    #[test]
+    fn the_window_writes_only_signs_that_every_system_has() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut files = Vec::new();
+        for name in ["samehands-settings", "samehands-config", "samehands-core", "samehands-host"] {
+            sources(&crates.join(name).join("src"), &mut files);
+        }
+        assert!(files.len() > 40, "{files:?}");
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
+            assert_eq!(foreign(&written(&text)), "", "{}: use a picture from icons.rs", f.display());
+        }
+        // What the shipped shortcuts and apps are called.
+        for os in Os::ALL {
+            for r in library(starter(os), os).rows {
+                let text = [r.title, r.place, r.result, r.note.unwrap_or_default()].concat();
+                assert_eq!(foreign(&text), "", "{os:?}: {text}");
+            }
+        }
+    }
+
+    /// All at once, so that one look at a failed run on another system is enough.
+    #[test]
+    fn this_system_can_write_all_the_signs() {
+        let mut fonts = Fonts::new(TextOptions::default(), all());
+        for family in [FontFamily::Proportional, strong()] {
+            let font = FontId::new(14.0, family.clone());
+            let missing: String =
+                SIGNS.chars().filter(|c| !fonts.with_pixels_per_point(1.0).has_glyph(&font, *c)).collect();
+            assert_eq!(missing, "", "{family:?}");
+        }
+    }
+}

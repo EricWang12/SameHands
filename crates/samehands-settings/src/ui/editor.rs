@@ -297,7 +297,8 @@ impl<H: Host> App<H> {
                 let (tile, _) = ui.allocate_exact_size(vec2(36.0, 36.0), egui::Sense::hover());
                 paint_icon(ui, tile, icon, ink, p.accent);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let x = ui.add(Button::new("✕").frame(false));
+                    let x = RichText::new(icons::CANCEL).family(crate::fonts::icons());
+                    let x = ui.add(Button::new(x).frame(false));
                     x.widget_info(|| WidgetInfo::labeled(Aria::Button, true, "Close"));
                     close = x.clicked();
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
