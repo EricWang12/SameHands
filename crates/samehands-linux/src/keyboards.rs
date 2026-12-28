@@ -1,6 +1,6 @@
 //! The keyboards of this computer: which devices are some, taking them, and what comes from them.
 
-use crate::sys::{self, Caps, EVENT_SIZE, Event, Id, Keys, Repeat, Rights, kind, now_us};
+use crate::sys::{self, BUS_I8042, Caps, EVENT_SIZE, Event, Id, Keys, Repeat, Rights, kind, now_us};
 use rustix::fd::{AsFd, BorrowedFd, OwnedFd};
 use rustix::fs::inotify::{self, ReadFlags, WatchFlags};
 use rustix::fs::{Mode, OFlags};
@@ -25,7 +25,7 @@ pub enum Kind {
 fn kind_of(caps: &Caps, sysfs: &str) -> Kind {
     const SPACE: u16 = 57;
     const ENTER: u16 = 28;
-    let letters = (16..=25).chain(30..=38).chain(44..=50);
+    let letters = (0..=SPACE).filter(|k| sys::is_letter(*k));
     let typing = letters.chain([ENTER, SPACE]).all(|k| caps.keys.has(k));
     let touch = caps.abs.has(0) && caps.abs.has(1);
     if !typing || touch || made_by_a_program(sysfs) {
@@ -43,12 +43,64 @@ fn made_by_a_program(sysfs: &str) -> bool {
     sysfs.starts_with("/sys/devices/virtual/") && !sysfs.contains("/uhid/")
 }
 
+/// A keyboard that is plugged in, for the user to choose.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Plugged {
+    /// What the settings call it, in small letters.
+    pub id: String,
+    pub name: String,
+    /// The same for all devices of one keyboard, and another for another keyboard of the same model.
+    pub place: String,
+    /// A letter was typed on it.
+    pub typed: bool,
+}
+
+/// What the settings call a keyboard. One keyboard can be two devices with different names, but the
+/// numbers of its maker and product are the same.
+fn known_as(id: &Id, name: &str) -> String {
+    match (id.vendor, id.product) {
+        (0, 0) => name.to_ascii_lowercase(),
+        (vendor, product) => format!("{vendor:04x}:{product:04x}"),
+    }
+}
+
+/// See [`Plugged::place`]. `port` ends with the number of the device in it, as in `usb-0000:00:14.0-3/input1`.
+fn place(port: &str, serial: &str) -> String {
+    let port = port.split("/input").next().unwrap_or_default();
+    format!("{port} {serial}")
+}
+
+/// What people call it. `laptop`: this computer is one.
+fn label(id: &Id, name: &str, laptop: bool) -> String {
+    if id.bus == BUS_I8042 {
+        return if laptop { "Built-in keyboard" } else { "PS/2 keyboard" }.into();
+    }
+    // The kernel writes the maker in front of a name that can begin with it already.
+    let name = name.trim().replace(" Inc. ", " ");
+    match name.split_once(' ') {
+        Some((maker, rest)) if rest.split(' ').next() == Some(maker) => rest.into(),
+        _ if name.is_empty() => "Keyboard".into(),
+        _ => name,
+    }
+}
+
+/// The computer says that it is one that people carry around.
+fn is_laptop() -> bool {
+    let kind = std::fs::read_to_string("/sys/class/dmi/id/chassis_type").unwrap_or_default();
+    // Portable, laptop, notebook, handheld, sub-notebook, tablet, convertible, detachable.
+    ["8", "9", "10", "11", "14", "30", "31", "32"].contains(&kind.trim())
+}
+
 /// An open keyboard.
 pub struct Keyboard {
     pub path: PathBuf,
     pub name: String,
     pub id: Id,
     pub kind: Kind,
+    /// See [`Plugged::place`].
+    place: String,
+    /// A letter was typed on it since it is open.
+    typed: bool,
     fd: OwnedFd,
     taken: bool,
     /// How its keys repeat when we do not have it.
@@ -76,8 +128,27 @@ impl Keyboard {
         }
         sys::use_our_clock(&fd)?;
         let (name, id) = (sys::name(&fd)?, sys::id(&fd)?);
-        let path = path.to_owned();
-        Ok(Some(Keyboard { path, name, id, kind, fd, taken: false, repeat: None, down: Keys::NONE }))
+        let (path, place) = (path.to_owned(), place(&sys::port(&fd), &sys::serial(&fd)));
+        let (typed, taken, repeat, down) = (false, false, None, Keys::NONE);
+        Ok(Some(Keyboard { path, name, id, kind, place, typed, fd, taken, repeat, down }))
+    }
+
+    /// What the settings call it.
+    pub fn known_as(&self) -> String {
+        known_as(&self.id, &self.name)
+    }
+
+    pub fn plugged(&self) -> Plugged {
+        Plugged {
+            id: self.known_as(),
+            name: label(&self.id, &self.name, is_laptop()),
+            place: self.place.clone(),
+            typed: self.typed,
+        }
+    }
+
+    pub fn is_typed_on(&self) -> bool {
+        self.typed
     }
 
     pub fn is_taken(&self) -> bool {
@@ -145,6 +216,7 @@ impl Keyboard {
     fn follow(&mut self, new: &[Event], events: &mut Vec<Event>) {
         for e in new.iter().filter(|e| e.kind == kind::KEY) {
             self.down.set(e.code, e.value != 0);
+            self.typed |= sys::is_letter(e.code);
         }
         events.extend_from_slice(new);
     }
@@ -313,6 +385,46 @@ mod tests {
         // A wheel or a volume knob is no pointer.
         assert_eq!(kind_of(&caps(keyboard(), &[6, 8], &[]), USB), Kind::Keyboard);
         assert_eq!(kind_of(&caps(keyboard(), &[0, 1, 8], &[]), USB), Kind::WithPointer);
+    }
+
+    fn id(bus: u16, vendor: u16, product: u16) -> Id {
+        Id { bus, vendor, product, version: 0x111 }
+    }
+
+    /// Whatever its name is: the settings must not leave out one half of a keyboard.
+    #[test]
+    fn the_settings_know_a_keyboard_by_its_maker_and_product() {
+        for name in ["Razer Razer BlackWidow", "Razer Razer BlackWidow Keyboard"] {
+            assert_eq!(known_as(&id(sys::BUS_USB, 0x1532, 0xb), name), "1532:000b");
+        }
+        assert_eq!(known_as(&id(6, 0, 0), "Cros EC"), "cros ec", "without numbers");
+        assert_eq!(known_as(&id(6, 0, 1), "x"), "0000:0001");
+    }
+
+    /// How the kernel writes it for USB, for an old plug, for a receiver with two keyboards, and for Bluetooth.
+    #[test]
+    fn devices_of_one_keyboard_are_in_one_place() {
+        let (a, b) = ("usb-0000:00:14.0-3/input0", "usb-0000:00:14.0-3/input1");
+        assert_eq!(place(a, ""), place(b, ""));
+        assert_ne!(place(a, ""), place("usb-0000:00:14.0-4/input0", ""));
+        assert_ne!(place(a, ""), place("isa0060/serio0/input0", ""));
+        let receiver = |i, uniq| place(&format!("usb-0000:00:14.0-2/input2:{i}"), uniq);
+        assert_ne!(receiver(1, "a5-31"), receiver(2, "a5-32"));
+        let adapter = "10:20:30:40:50:60";
+        assert_ne!(place(adapter, "aa:00:00:00:00:01"), place(adapter, "aa:00:00:00:00:02"));
+    }
+
+    #[test]
+    fn people_see_a_name_that_they_know() {
+        let usb = |name| label(&id(sys::BUS_USB, 1, 2), name, true);
+        assert_eq!(usb("Keychron Keychron K8 Pro"), "Keychron K8 Pro");
+        assert_eq!(usb("Apple Inc. Magic Keyboard"), "Apple Magic Keyboard");
+        assert_eq!(usb("Logitech USB Receiver"), "Logitech USB Receiver");
+        assert_eq!(usb("Key Keyboard"), "Key Keyboard");
+        assert_eq!(usb("K270"), "K270");
+        assert_eq!(usb(" "), "Keyboard");
+        let old = |laptop| label(&id(BUS_I8042, 1, 1), "AT Translated Set 2 keyboard", laptop);
+        assert_eq!((old(true), old(false)), ("Built-in keyboard".into(), "PS/2 keyboard".into()));
     }
 
     #[test]

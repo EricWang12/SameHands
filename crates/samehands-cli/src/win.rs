@@ -181,7 +181,10 @@ pub fn main() -> i32 {
     let mut out = Out { buf: cli.elevated_answer.as_ref().map(|_| String::new()) };
     let code = run(&cli, &mut out);
     if let (Some(id), Some(buf)) = (&cli.elevated_answer, &out.buf) {
-        let _ = elevate::answer(id, buf);
+        // The lines of a success say nothing new; those of a failure say why.
+        if elevate::answer(id, buf).is_err() && code != 0 {
+            return elevate::NO_ANSWER;
+        }
     }
     code
 }
@@ -258,7 +261,8 @@ fn run(cli: &Cli, out: &mut Out) -> i32 {
         Cmd::Setup { disable_input_hotkeys, undo } => setup(&root, *disable_input_hotkeys, *undo, out),
         Cmd::TurnOn | Cmd::Install if is_another_account(cli.elevated_for.as_deref()) => {
             // The task would start it for the administrator, not for the person at the keyboard.
-            out.line("Same Hands needs an account with administrator rights, and this one has none.");
+            out.line("Same Hands needs an account with administrator rights.");
+            out.line("If yours has them, turn off Administrator protection in Windows Security.");
             out.line("Nothing was changed.");
             1
         }
@@ -511,16 +515,15 @@ fn map_remove(generated: &samehands_config::ScancodeMap, force: bool, out: &mut 
         out.line(format!("cannot change the registry: {e}"));
         return 1;
     }
-    journal.removed_map = st.active.as_ref().map(|m| scancode_map::hex(&m.encode()));
-    journal.removed_at = Some(util::unix_now());
-    journal.applied = None;
-    journal.applied_at = None;
+    let waits = journal.remove(st.active.as_ref(), util::unix_now());
     let _ = scancode_map::write_journal(&journal);
-    out.line(match journal.original {
-        Some(_) => "Restored the previous Scancode Map. Restart to finish.",
-        None => {
+    out.line(match (&journal.original, waits) {
+        (Some(_), true) => "Restored the previous Scancode Map. Restart to finish.",
+        (Some(_), false) => "Restored the previous Scancode Map.",
+        (None, true) => {
             "Removed the Scancode Map. Restart to finish; every key is what Windows makes of it again afterwards."
         }
+        (None, false) => "Removed the Scancode Map. Windows had not loaded it yet.",
     });
     0
 }
@@ -717,7 +720,10 @@ fn turn_on(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
         code => return code,
     }
     let code = install(root, out);
-    if code != 0 && !had_a_map {
+    // Only what this run wrote. `map_apply` also succeeds without writing: another tool's map can be the one
+    // that is needed.
+    let wrote_one = || scancode_map::status().journal.is_some_and(|j| j.applied.is_some());
+    if code != 0 && !had_a_map && wrote_one() {
         // Without its many lines: the settings app shows the last ones, which say why it failed.
         let mut quiet = Out { buf: Some(String::new()) };
         if map_remove(&samehands_config::ScancodeMap::default(), true, &mut quiet) != 0 {

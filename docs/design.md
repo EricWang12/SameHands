@@ -674,16 +674,16 @@ Registered with Windows' own `schtasks.exe` from generated, tested XML: logon tr
 |---|---|---|---|
 | `C:\Program Files\samehands\` | elevated CLI (`install`) | `samehandsd.exe`, `samehands.exe`, licences, notices | admin-only write |
 | `%ProgramData%\samehands\` | elevated CLI | root | owner Administrators; **protected** DACL: SYSTEM + Administrators full, user read; ownership taken if pre-created (ProgramData lets users create subfolders) |
-| `%ProgramData%\samehands\machine\journal.json` | elevated CLI (`install`, `scancode-map`) | closed-enum `SystemChange` journal: `ScancodeMap { original, applied, applied_at, loaded }` (M4 adds `PowerToysKbm`; M3's `LockPolicy` lives in the worker's own `%ProgramData%\samehands\<SID>\journal.json`, §4.7.6) | admin write, user read |
+| `%ProgramData%\samehands\machine\journal.json` | elevated CLI (`install`, `scancode-map`) | closed-enum `SystemChange` journal: `ScancodeMap { original, applied, applied_at, loaded }` (M4 adds `PowerToysKbm`; M3's `LockPolicy` lives in the worker's own `%ProgramData%\samehands\<user>\journal.json`, §4.7.6) | admin write, user read |
 | `%ProgramData%\samehands\last-command.txt` | elevated CLI | what the last command that ran as administrator said, for the process that asked | admin write, user read |
 | `%ProgramData%\samehands\<user>\logs\` | worker | daily logs, 7 kept, redacted | admin write, read by that user only |
 | `%ProgramData%\samehands\<user>\state.json` | worker | run state, map-state cache, demotions per boot | the same |
 | `%ProgramData%\samehands\<user>\last-good\` | worker | copies of the last applied config files | the same |
 | `%APPDATA%\samehands\` (config root) | the user; `setup` writes a starter `samehands.toml` if absent | `samehands.toml`, `machines/<name>.toml` | user |
 | `%LOCALAPPDATA%\samehands\machine.toml` | CLI (Medium) | `machine_id`, `overlay`, `config_root` | user |
-| `%LOCALAPPDATA%\samehands\setup-journal.toml` | CLI (Medium) | original HKCU values changed by `setup` (input-language hotkeys), for undo | user |
+| `%LOCALAPPDATA%\samehands\setup-journal.json` | CLI (Medium; as administrator only when it is run in such a terminal) | original HKCU values changed by `setup` (input-language hotkeys), for undo | user |
 
-**The write rule.** The elevated worker writes **only** under `%ProgramData%\samehands\<SID>\`. Anything in user folders is written only by Medium processes. Config root lookup: `--config <dir>` > `SAMEHANDS_CONFIG_DIR` > `config_root` in `machine.toml` > `%APPDATA%\samehands\`. The keyboard and shortcut-profile selection lives in the shared files (`samehands.toml` or `machines/<name>.toml`), never in local state. The user's own folders come from environment variables inside `samehands-win` (no `dirs`/`etcetera`); `%ProgramData%` and Program Files, which elevated processes trust, come from the registry of the machine. M2 adds `local/resolved/`, `history/`, `trust.toml`; M5 adds `machines/<name>.host.toml` (all written by Medium processes).
+**The write rule.** The elevated worker writes **only** under `%ProgramData%\samehands\<user>\`. Anything in user folders is written only by Medium processes, unless the user runs `setup` or `uninstall` in a terminal opened as administrator. Config root lookup: `--config <dir>` > `SAMEHANDS_CONFIG_DIR` > `config_root` in `machine.toml` > `%APPDATA%\samehands\`. The keyboard and shortcut-profile selection lives in the shared files (`samehands.toml` or `machines/<name>.toml`), never in local state. The user's own folders come from environment variables inside `samehands-win` (no `dirs`/`etcetera`); `%ProgramData%` and Program Files, which elevated processes trust, come from the registry of the machine. M2 adds `local/resolved/`, `history/`, `trust.toml`; M5 adds `machines/<name>.host.toml` (all written by Medium processes).
 
 ### 5.5 Hardened config reads (M1)
 
@@ -843,7 +843,7 @@ Self-elevating commands re-launch with `ShellExecuteExW("runas")`; the Medium pa
 
 ### 7.4 Setup (M1) and doctor (M4) checks
 
-**`samehands setup` (M1, terminal prompts):** detect the keyboard and propose `apple`; ask which key is the Windows key (default Right Cmd; `none`, another key or several are written as `windows_key`, UD5); report conflicts (PowerToys KBM must be disabled manually in PowerToys Settings; other hook tools); check VirtualBox's Host key (SH6014); offer to turn off the Windows input-language hotkeys (and, later, Microsoft Pinyin's Ctrl+. and Ctrl+Shift+F), recording originals in `setup-journal.toml`; write the starter `samehands.toml` if absent (its four extras per D14; a commented launcher row; panic chord); `install`; `scancode-map apply` and ask for a Restart; print three self-test chords. Until setup completes the tray shows `Inactive(SetupIncomplete)`.
+**`samehands setup` (M1, terminal prompts):** detect the keyboard and propose `apple`; ask which key is the Windows key (default Right Cmd; `none`, another key or several are written as `windows_key`, UD5); report conflicts (PowerToys KBM must be disabled manually in PowerToys Settings; other hook tools); check VirtualBox's Host key (SH6014); offer to turn off the Windows input-language hotkeys (and, later, Microsoft Pinyin's Ctrl+. and Ctrl+Shift+F), recording originals in `setup-journal.json`; write the starter `samehands.toml` if absent (its four extras per D14; a commented launcher row; panic chord); `install`; `scancode-map apply` and ask for a Restart; print three self-test chords. Until setup completes the tray shows `Inactive(SetupIncomplete)`.
 
 **`samehands doctor` (M4)** runs every check below as `Finding { id, severity, title, detail, fix }`; fixes need per-fix confirmation. In M1 the same facts surface through setup, `check` diagnostics and engine startup.
 
@@ -899,8 +899,8 @@ If Same Hands is gone and the keyboard misbehaves: Left Cmd acting as Ctrl is th
 ### 8.4 Security rules for an elevated input process
 
 - Binaries only in Program Files, and the task starts only those (§5.3).
-- Elevated processes take no folder from the environment, run Windows' own tools by their full path, and load only the PowerShell modules that came with it.
-- The worker writes only under `%ProgramData%\samehands\<user>\` (protected DACL, ownership taken if pre-created); user folders are written by Medium processes (§5.4).
+- Elevated programs take the folders that they trust from the registry of the machine, not from the environment (only the user's own folders come from there, §5.4), run Windows' own tools by their full path, and load only the PowerShell modules that came with it.
+- The worker writes only under `%ProgramData%\samehands\<user>\` (protected DACL, ownership taken if pre-created); user folders are written by Medium processes (§5.4, with one exception).
 - Config is untrusted input: hardened reads (§5.5), per-entry spanned parsing in safe Rust, 1 MiB cap, property-tested; diagnostics never echo file text.
 - No config-driven execution in M1 (no launch/open/run). A shortcut can type text and press keys, though, also into an elevated window, so a settings file from somebody else deserves the care of a script. From M2 every launch goes through Explorer (unelevated) and needs per-machine trust.
 - The GuardianBlock is an unnamed mapping that only the worker gets.
@@ -986,7 +986,7 @@ Each line states the decision; the reasoning is in the referenced section. "UD" 
 | D9 | One TOML schema for built-in data and user files; CI loads every file under `data/` | config-spec |
 | D10 | M1 config layer: spanned loading and diagnostics, logical-role triggers, semantic ids, catalog impls, scopes, `only`/`on.<os>`, precedence, sessions, hot reload, `check`/`explain`/`data dump`; translator, schema tooling, writes, trust M2 | config-spec |
 | D11 | Two binaries: `samehandsd.exe` (supervisor + worker + tray, elevated logon task) and `samehands.exe` (offline CLI); no IPC in M1, and no launches except the settings window (as the user, not elevated) | §5.1 |
-| D12 | The elevated worker writes only under `%ProgramData%\samehands\<SID>\`; user folders are written by Medium processes; config root `%APPDATA%\samehands\`; hardened High-token reads | §5.4–5.5 |
+| D12 | The elevated worker writes only under `%ProgramData%\samehands\<user>\`; user folders are written by Medium processes; config root `%APPDATA%\samehands\`; hardened High-token reads | §5.4–5.5 |
 | D13 | Full user control (UD6): every behaviour is a default in the same schema; only the listed guardrails are fixed | §2.4 |
 | D14 | Extra shortcuts (UD7): ⇧⌘S = Save As; ⇧⌘V, ⌥⌘V and ⌥⌘←/→ are rows of the starter file that anyone can delete; ⌃⌘Space emoji; ⇧⌘4 = Win+Shift+S | §6.3 |
 | D15 | UD3 encoding: ⌘Space = `launcher.open` with `on.windows` → `input.switch_language` (held Win+Space; Shift reverses); launcher unbound on Windows; Identity rule; passthrough rule P | §4.8 |

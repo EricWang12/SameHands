@@ -4,8 +4,10 @@ use crate::bus::{self, ENGINE, ENGINE_PATH};
 use samehands_core::Key;
 use samehands_core::config::{BelowHookFacts, KeyboardProfile};
 use samehands_core::normalize::Places;
+use samehands_host::keyboards::FoundKeyboard;
 use samehands_host::record::{IDLE, LINGER, Recorded, Recorder};
 use samehands_host::switch::Mode;
+use serde::de::DeserializeOwned;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -14,21 +16,31 @@ use std::time::{Duration, Instant};
 use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::names::BusName;
+use zbus::zvariant::Type;
 
 #[derive(Clone)]
 pub struct Engine(pub Connection);
 
 impl Engine {
-    /// What the engine says, and what it misses. `None` = it does not run.
-    pub fn status(&self) -> Option<(Mode, String)> {
+    fn ask<T: DeserializeOwned + Type>(&self, what: &str) -> Option<T> {
         // Asking a name that nobody has would wait for somebody to be started.
         let bus = DBusProxy::new(&self.0).ok()?;
         if !bus.name_has_owner(BusName::try_from(ENGINE).ok()?).ok()? {
             return None;
         }
-        let answer = self.0.call_method(Some(ENGINE), ENGINE_PATH, Some(ENGINE), "Status", &()).ok()?;
-        let (mode, why): (String, String) = answer.body().deserialize().ok()?;
+        self.0.call_method(Some(ENGINE), ENGINE_PATH, Some(ENGINE), what, &()).ok()?.body().deserialize().ok()
+    }
+
+    /// What the engine says, and what it misses. `None` = it does not run.
+    pub fn status(&self) -> Option<(Mode, String)> {
+        let (mode, why): (String, String) = self.ask("Status")?;
         Some((Mode::from_name(&mode)?, why))
+    }
+
+    /// The keyboards that the user can choose from. None while the engine does not run.
+    pub fn keyboards(&self) -> Vec<FoundKeyboard> {
+        let all: Vec<(String, String, u32)> = self.ask("Keyboards").unwrap_or_default();
+        all.into_iter().map(|(id, name, n)| FoundKeyboard { id, name, count: n as usize }).collect()
     }
 }
 

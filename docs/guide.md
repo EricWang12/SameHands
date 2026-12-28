@@ -82,7 +82,7 @@ Logs are in `%ProgramData%\samehands\<you>\logs`. They never contain what you ty
 
 ## Known limits
 
-- Same Hands runs on Windows 11, 64-bit Intel or AMD. Your account must be an administrator: with a standard account, installing stops and changes nothing.
+- Same Hands runs on Windows 11, 64-bit Intel or AMD. Your account must be an administrator, and Windows' optional Administrator protection must be off. Otherwise installing stops, and the keyboard stays as it is.
 - It is for one account on a PC. The keyboard map applies to all of them, but the shortcuts only work for the account that installed it last.
 - Your choices count for every keyboard on the PC, because Windows says too late which one a key comes from. If you use a Mac and a Windows keyboard, "Mac keyboard" works for both: the left Windows key is ⌘ too. So does "Windows keyboard" with the Windows layout. Only on Ubuntu can you leave a keyboard out.
 - With Windows shortcuts there are no shortcuts of your own yet, and terminals have nothing to set. Your Mac shortcuts and your list of terminals are kept for when you go back.

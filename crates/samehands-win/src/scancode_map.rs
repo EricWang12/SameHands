@@ -25,6 +25,18 @@ pub struct Journal {
 }
 
 impl Journal {
+    /// Same Hands' map was taken out of the registry, and what was there before it is back. `loaded`: the map
+    /// that Windows loaded when it started. Is there anything to wait for until a restart?
+    pub fn remove(&mut self, loaded: Option<&ScancodeMap>, now: u64) -> bool {
+        let nothing = ScancodeMap::default();
+        let back = decode_hex(&self.original).unwrap_or_default();
+        let waits = !loaded.unwrap_or(&nothing).same_set(&back);
+        self.removed_map = loaded.filter(|_| waits).map(|m| hex(&m.encode()));
+        self.removed_at = waits.then_some(now);
+        (self.applied, self.applied_at) = (None, None);
+        waits
+    }
+
     /// The map Same Hands wrote last, with what it found and kept.
     fn applied_map(&self) -> Option<ScancodeMap> {
         decode_hex(&self.applied)
@@ -474,6 +486,29 @@ mod tests {
         }
         assert_eq!(judge(None, Some(&gone), 2000), (MapState::NotInstalled, None));
         assert_eq!(judge(Some(&bytes), Some(&gone), 2000), (MapState::Active, Some(theirs)));
+    }
+
+    /// Turned on and off again, or an installation that failed: nothing waits for a restart.
+    #[test]
+    fn a_map_that_windows_never_loaded_leaves_nothing_to_wait_for() {
+        let ours = ScancodeMap { entries: vec![MapEntry { from: 0xE05B, to: 0xE01D }] };
+        let theirs = ScancodeMap { entries: vec![MapEntry { from: 0x003A, to: 0x001D }] };
+        let bytes = theirs.encode();
+        for (before, state) in [(None, MapState::NotInstalled), (Some(&theirs), MapState::Active)] {
+            let mut j = Journal {
+                original: before.map(|m| hex(&m.encode())),
+                applied: Some(hex(&ours.encode())),
+                applied_at: Some(1500),
+                ..Journal::default()
+            };
+            assert!(!j.remove(before, 1600));
+            let now = before.map(|_| bytes.as_slice());
+            assert_eq!(judge(now, Some(&j), 1000), (state, before.cloned()));
+            // Windows had loaded it.
+            j.applied = Some(hex(&ours.encode()));
+            assert!(j.remove(Some(&ours), 1600));
+            assert_eq!(judge(now, Some(&j), 1000), (MapState::RemovalPending, Some(ours.clone())));
+        }
     }
 
     /// The engine must go on with the map Windows still uses, or every shortcut stops until the Restart.

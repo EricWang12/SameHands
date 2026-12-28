@@ -16,6 +16,7 @@
       E01      end-to-end driver, all suites (its checks are folded in as E2E-nnn)
       U01      uninstall back to the baseline
       U02      turn-on with planted variables, the settings app too; the installed copy removes itself
+      U03      a turn-on that fails takes back its own map, and never one of another tool
       F01      a foreign map: merged, kept in the backup .reg, restored by uninstall
       F02      scancode-map remove refuses a foreign map without a journal unless --force
       R01-R02  restore-keyboard.ps1 -NonInteractive, then uninstall
@@ -1415,13 +1416,42 @@ try {
         $left = @(Get-ChildItem -LiteralPath $script:InstallDir -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
         Assert-Check $c 'only the program that ran the command is left, under another name' (($left -join ', ') -eq 'samehands.old.exe') ($left -join ', ')
         $manager = Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction SilentlyContinue
-        $pending = (@(Get-PropertyValue $manager 'PendingFileRenameOperations' @()) -join ' ')
+        # Assign first: @() around a function that returns an array intact would nest it.
+        $pending = Get-PropertyValue $manager 'PendingFileRenameOperations' @()
+        $pending = @($pending) -join ' '
         Assert-Check $c 'Windows deletes that file and the folder at the restart' ($pending.Contains($script:InstallDir + '\samehands.old.exe') -and $pending.TrimEnd().EndsWith($script:InstallDir)) $pending
         Assert-Check $c 'the Start menu entry is gone' (-not (Test-Path -LiteralPath $link)) $link
         Assert-Check $c 'task removed' (-not (Test-TaskRegistered)) $script:TaskName
         Assert-RegistryAtBaseline $c
         # What the restart does, for the checks that follow.
         if (($left -join ', ') -eq 'samehands.old.exe') { Remove-Item -LiteralPath $script:InstallDir -Recurse -Force }
+    }
+
+    Confirm-Baseline 'U03'
+    Invoke-Check -Id 'U03' -Name 'a turn-on that fails takes back its own map, and never one of another tool' -Body {
+        param($c)
+        # A file where the folder of the programs has to go: the installation cannot work.
+        $null = New-Item -ItemType File -Path $script:InstallDir
+        try {
+            $r = Invoke-Cli -CliArgs @('turn-on') -Label 'turn-on-fails' -TimeoutSeconds 180
+            Add-ToolEvidence $c $r 25
+            Assert-Check $c 'turn-on fails' ($null -ne $r.ExitCode -and $r.ExitCode -ne 0 -and -not $r.TimedOut) ('exit ' + [string]$r.ExitCode)
+            Assert-RegistryAtBaseline $c 'the map that it had written is gone'
+            $s = Invoke-Cli -CliArgs @('scancode-map', 'status') -Label 'status-after-failure'
+            Add-ToolEvidence $c $s
+            Assert-Check $c 'nothing waits for a restart' ($s.Output -match '(?m)^\s*state\s+not installed') ''
+
+            Set-ScancodeMapValue -Bytes (ConvertFrom-HexString $script:DefaultMapHex)
+            Add-Evidence $c 'another tool wrote the same map as Same Hands would'
+            $r = Invoke-Cli -CliArgs @('turn-on') -Label 'turn-on-fails-foreign' -TimeoutSeconds 180
+            Add-ToolEvidence $c $r 25
+            Assert-Check $c 'turn-on fails again' ($null -ne $r.ExitCode -and $r.ExitCode -ne 0 -and -not $r.TimedOut) ('exit ' + [string]$r.ExitCode)
+            Assert-MapBytes $c $script:DefaultMapHex 'still there: it is not from Same Hands'
+        } finally {
+            Remove-ScancodeMapValue
+            Remove-Item -LiteralPath $script:InstallDir -Force
+        }
+        Assert-RegistryAtBaseline $c
     }
 
     Confirm-Baseline 'F01'

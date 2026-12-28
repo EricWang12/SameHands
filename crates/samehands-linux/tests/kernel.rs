@@ -9,13 +9,15 @@
 
 use rustix::fd::OwnedFd;
 use rustix::fs::{Mode, OFlags, open};
+use rustix::thread::{CapabilitySet, capabilities, set_capabilities};
 use samehands_config::{AdvisoryFacts, FileKind, HostFacts, SourceFile, compile, with_builtins};
 use samehands_core::{Control, EngineConfig, Os};
-use samehands_linux::keyboards::Keyboard;
+use samehands_linux::keyboards::{Keyboard, Plugged};
 use samehands_linux::reader::{self, Cmd, Count, News, Options, Shared};
 use samehands_linux::sys::{self, BUS_USB, Event, Id, Rights, kind};
 use samehands_linux::translate::Work;
 use samehands_linux::typist::{Told, Typist};
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -32,6 +34,9 @@ const CAPS_LOCK: u16 = 58;
 /// What the keyboards of the tests are known by. The computer can have others: a virtual one often has one
 /// built in.
 const OURS: Id = Id { bus: BUS_USB, vendor: 1, product: 2, version: 3 };
+/// Another product, and what the settings call it.
+const OTHER: Id = Id { product: 0xab, ..OURS };
+const OTHER_ID: &str = "0001:00ab";
 
 /// Every test here sees the keyboards of the others.
 fn alone() -> MutexGuard<'static, ()> {
@@ -70,15 +75,19 @@ struct Desk {
 
 impl Desk {
     fn new(name: &str) -> Desk {
-        Desk::with(name, &[])
+        Desk::with(name, OURS, &[])
     }
 
-    fn with(name: &str, more: &[(u16, Vec<u16>)]) -> Desk {
+    fn other(name: &str) -> Desk {
+        Desk::with(name, OTHER, &[])
+    }
+
+    fn with(name: &str, id: Id, more: &[(u16, Vec<u16>)]) -> Desk {
         let fd = open("/dev/uinput", OFlags::RDWR | OFlags::NONBLOCK, Mode::empty()).unwrap();
         let mut events =
             vec![(kind::KEY, (1..=248).collect()), (kind::LED, vec![0, 1, 2]), (kind::REP, vec![])];
         events.extend_from_slice(more);
-        sys::create(&fd, name, OURS, &events).unwrap();
+        sys::create(&fd, name, id, &events).unwrap();
         let path = node(&sys::created_as(&fd).unwrap());
         Desk { fd, path }
     }
@@ -161,7 +170,7 @@ impl Program {
         let screen = Screen::of(&node(&typist.device().unwrap()));
         let shared = Shared::new().unwrap();
         let ((work, todo), (tell, news), (tell2, told)) = (channel(), channel(), channel());
-        let options = Options { only: Some(OURS), settle_ms: 0 };
+        let options = Options { only: Some(&[OURS, OTHER]), settle_ms: 0 };
         let tell = move |n| drop(tell.send(n));
         let keys =
             reader::start(shared.clone(), config(settings), rights, &typist, work.clone(), options, tell)
@@ -190,6 +199,25 @@ impl Program {
     /// Wait until so many keyboards are ours.
     fn has(&self, n: usize) -> Count {
         self.keyboards(|c| c.taken == n)
+    }
+
+    fn leave_out(&self, ids: &[&str]) {
+        self.shared.send(Cmd::LeaveOut(ids.iter().map(|id| id.to_string()).collect()));
+    }
+
+    /// Wait until these are plugged in: name, what the settings call it, and whether it was typed on.
+    fn plugged(&self, are: &[(&str, &str, bool)]) {
+        let mut last = Vec::new();
+        while last != are.iter().map(|(n, id, t)| (n.to_string(), id.to_string(), *t)).collect::<Vec<_>>() {
+            match self.news.recv_timeout(Duration::from_secs(2)) {
+                Ok(News::Plugged(all)) => {
+                    last = all.into_iter().map(|Plugged { id, name, typed, .. }| (name, id, typed)).collect();
+                    last.sort();
+                }
+                Ok(_) => {}
+                Err(_) => panic!("never plugged in like that, but {last:?}"),
+            }
+        }
     }
 }
 
@@ -375,7 +403,7 @@ fn keys_that_are_recorded_reach_nobody_else() {
 fn the_pointer_in_a_keyboard_goes_on() {
     let _alone = alone();
     let more = [(kind::REL, vec![0, 1, 8]), (kind::KEY, vec![0x110, 0x111])];
-    let desk = Desk::with("both in one", &more);
+    let desk = Desk::with("both in one", OURS, &more);
     let program = Program::start("version = 1\n");
     program.take();
     program.has(1);
@@ -537,4 +565,125 @@ fn an_answer_shows_that_the_thread_lives() {
     let program = Program::start("version = 1\n");
     program.shared.send(Cmd::Ping(12345));
     wait_for("the answer", || (program.shared.pong.load(Ordering::Acquire) == 12345).then_some(()));
+}
+
+/// As if we were not there.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_keyboard_that_is_left_out_is_not_ours() {
+    let _alone = alone();
+    let (desk, other) = (Desk::new("desk"), Desk::other("other"));
+    let program = Program::start("version = 1\n");
+    program.leave_out(&[OTHER_ID]);
+    program.take();
+    assert_eq!(program.has(1), Count { found: 1, taken: 1, busy: false, refused: false });
+    let original = Screen::of(&other.path);
+    for keyboard in [&other, &desk] {
+        keyboard.key(LEFT_META, 1);
+        keyboard.tap(C);
+        keyboard.key(LEFT_META, 0);
+    }
+    assert_eq!(original.keys(4), "+125 +46 -46 -125", "the desktop has its keys");
+    assert_eq!(program.screen.keys(4), "+97 +46 -46 -97", "and we have those of the other one");
+    program.screen.stays_empty();
+}
+
+/// The settings can change while somebody types.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_keyboard_can_be_left_out_and_come_back_at_any_time() {
+    let _alone = alone();
+    let (desk, other) = (Desk::new("desk"), Desk::other("other"));
+    let before = sys::repeat(&Screen::of(&other.path).0).unwrap();
+    let program = Program::start("version = 1\n");
+    program.shared.send(Cmd::Repeat([200, 40]));
+    program.take();
+    program.has(2);
+    other.key(LEFT_META, 1);
+    other.key(A, 1);
+    assert_eq!(program.screen.keys(2), "+97 +30");
+    program.leave_out(&[OTHER_ID]);
+    assert_eq!(program.screen.keys(2), "-30 -97", "nothing stays down");
+    program.has(1);
+    let original = Screen::of(&other.path);
+    assert_eq!(sys::repeat(&original.0).unwrap(), before);
+    other.key(A, 0);
+    other.key(LEFT_META, 0);
+    other.tap(C);
+    assert_eq!(original.keys(4), "-30 -125 +46 -46");
+    program.screen.stays_empty();
+    desk.tap(A);
+    assert_eq!(program.screen.keys(2), "+30 -30", "the other one goes on");
+
+    other.key(LEFT_CTRL, 1);
+    program.leave_out(&[]);
+    std::thread::sleep(Duration::from_millis(50));
+    other.tap(C);
+    other.key(LEFT_CTRL, 0);
+    assert_eq!(original.keys(4), "+29 +46 -46 -29", "who saw a key go down sees it come up");
+    program.has(2);
+    other.tap(A);
+    assert_eq!(program.screen.keys(2), "+30 -30");
+}
+
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_keyboard_that_is_left_out_can_be_plugged_in_later() {
+    let _alone = alone();
+    let program = Program::start("version = 1\n");
+    program.leave_out(&[OTHER_ID]);
+    program.take();
+    let other = Desk::other("other");
+    program.plugged(&[("other", OTHER_ID, false)]);
+    sys::grab(&Screen::of(&other.path).0, true).expect("nobody has it");
+    drop(other);
+    program.plugged(&[]);
+}
+
+/// A new device belongs to root for a moment, and is refused until the system has given us the right to it.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_keyboard_that_was_refused_at_first_is_no_missing_right() {
+    let _alone = alone();
+    // Root may open everything. Not this thread any more, nor those that it starts.
+    let mut root = capabilities(None).unwrap();
+    root.effective.remove(CapabilitySet::DAC_OVERRIDE | CapabilitySet::DAC_READ_SEARCH);
+    set_capabilities(None, root).unwrap();
+    let other = Desk::other("other");
+    let mode = || std::fs::metadata(&other.path).unwrap().permissions().mode() & 0o777;
+    let set = |mode| std::fs::set_permissions(&other.path, PermissionsExt::from_mode(mode)).unwrap();
+    // The system sets the rights of a new device as well, a little later.
+    wait_for("a closed device", || {
+        set(0);
+        std::thread::sleep(Duration::from_millis(100));
+        (mode() == 0).then_some(())
+    });
+    let program = Program::start("version = 1\n");
+    program.leave_out(&[OTHER_ID]);
+    program.keyboards(|c| c.refused);
+    set(0o660);
+    assert_eq!(program.keyboards(|c| !c.refused), Count::default());
+}
+
+/// A mouse can have a keyboard in it that nobody knows of.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn it_tells_on_which_keyboards_letters_were_typed() {
+    let _alone = alone();
+    let (desk, other) = (Desk::new("desk"), Desk::other("other"));
+    let program = Program::start("version = 1\n");
+    program.plugged(&[("desk", "0001:0002", false), ("other", OTHER_ID, false)]);
+    // Nobody has to take them for that.
+    desk.tap(A);
+    program.plugged(&[("desk", "0001:0002", true), ("other", OTHER_ID, false)]);
+    program.take();
+    program.has(2);
+    other.tap(LEFT_CTRL);
+    other.tap(63);
+    desk.tap(C);
+    assert_eq!(program.screen.keys(6).split(' ').count(), 6);
+    let more = program.news.try_iter().any(|n| matches!(n, News::Plugged(_)));
+    assert!(!more, "F5 is no letter, and the first one is enough");
+    other.tap(C);
+    program.plugged(&[("desk", "0001:0002", true), ("other", OTHER_ID, true)]);
 }

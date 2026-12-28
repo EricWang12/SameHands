@@ -41,6 +41,11 @@ pub fn is_button(code: u16) -> bool {
     BUTTONS.iter().any(|b| b.contains(&code))
 }
 
+/// The keys with letters on a US keyboard.
+pub fn is_letter(code: u16) -> bool {
+    matches!(code, 16..=25 | 30..=38 | 44..=50)
+}
+
 /// One change of a key, light, wheel…
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Event {
@@ -181,10 +186,23 @@ pub fn id(fd: impl AsFd) -> io::Result<Id> {
     ask!(fd, 0x02, Id, Id::default())
 }
 
+fn text(bytes: [u8; 128]) -> String {
+    let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
 pub fn name(fd: impl AsFd) -> io::Result<String> {
-    let name = ask!(fd, 0x06, [u8; 128], [0; 128])?;
-    let end = name.iter().position(|b| *b == 0).unwrap_or(name.len());
-    Ok(String::from_utf8_lossy(&name[..end]).into_owned())
+    ask!(fd, 0x06, [u8; 128], [0; 128]).map(text)
+}
+
+/// Where it is plugged in, and which of the devices there it is. Empty if nobody knows.
+pub fn port(fd: impl AsFd) -> String {
+    ask!(fd, 0x07, [u8; 128], [0; 128]).map(text).unwrap_or_default()
+}
+
+/// Its own address or serial number. Empty if it has none.
+pub fn serial(fd: impl AsFd) -> String {
+    ask!(fd, 0x08, [u8; 128], [0; 128]).map(text).unwrap_or_default()
 }
 
 /// The keys that are down now. Events about keys that wait to be read are dropped.

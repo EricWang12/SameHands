@@ -1,7 +1,7 @@
 //! The thread that has the keyboards. It takes them when it is told to, gives their keys to the engine,
 //! and lets them go again. If it ends for any reason, the kernel lets them go.
 
-use crate::keyboards::{self, Change, Changes, Keyboard, Kind};
+use crate::keyboards::{self, Change, Changes, Keyboard, Kind, Plugged};
 use crate::sys::{self, Event, Id, Repeat, Rights, kind, now_ms, now_us};
 use crate::translate::{Translator, Work};
 use crate::typist::{self, Typist};
@@ -9,7 +9,7 @@ use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 use rustix::fd::{AsFd, OwnedFd};
 use samehands_core::context::ContextView;
 use samehands_core::{Control, EngineConfig, EngineEvent, RunMode};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,6 +26,8 @@ pub enum Cmd {
     Control(Control),
     /// Whether the keyboards are ours.
     Take(bool),
+    /// These are never ours: the user wants them as if we were not there.
+    LeaveOut(BTreeSet<String>),
     /// The user wants every key up. Unlike everything else that lets go of the keys, this one types: the
     /// user is there, so it wakes no screen.
     LetGo,
@@ -52,6 +54,8 @@ pub enum News {
     Engine(EngineEvent),
     Mode(RunMode),
     Keyboards(Count),
+    /// All that are plugged in, also those that are left out.
+    Plugged(Vec<Plugged>),
 }
 
 /// What other threads tell this one.
@@ -94,11 +98,15 @@ impl Shared {
 struct Reader {
     shared: Arc<Shared>,
     rights: Rights,
-    only: Option<Id>,
+    only: Option<&'static [Id]>,
     changes: Changes,
     /// Where the desktop turns our keyboard's lights on and off. It does so for every keyboard.
     lights: OwnedFd,
     keyboards: Vec<Keyboard>,
+    /// What the user wants to be left out, as the settings call it.
+    left_out: BTreeSet<String>,
+    /// Those of them that are plugged in. They are not open: their keys are none of our business.
+    closed: Vec<(PathBuf, Plugged)>,
     /// What was read and is still to come, in the order in which it happened, and whether it is of a
     /// keyboard with a pointer.
     events: Vec<(Event, bool)>,
@@ -111,16 +119,19 @@ struct Reader {
     repeat: Option<Repeat>,
     recording: Option<Sender<(u16, bool)>>,
     busy: bool,
-    refused: bool,
+    /// Devices that we may not open. A new one is among them until the system has set its rights.
+    refused: BTreeSet<PathBuf>,
     told: Option<Count>,
+    /// Another keyboard is plugged in, or one less, or somebody typed on one for the first time.
+    list_changed: bool,
     mode: RunMode,
 }
 
 #[derive(Clone, Copy)]
 pub struct Options {
-    /// Take only the keyboards with this identity, also those that a program made. Only tests want that:
-    /// they leave the keyboard of the computer alone.
-    pub only: Option<Id>,
+    /// Take only keyboards with one of these identities, also those that a program made. Only tests want
+    /// that: they leave the keyboard of the computer alone.
+    pub only: Option<&'static [Id]>,
     /// How long the desktop needs to find our keyboard; what is typed on it before is lost.
     pub settle_ms: u64,
 }
@@ -149,6 +160,8 @@ pub fn start(
         changes: Changes::watch()?,
         lights: typist.lights()?,
         keyboards: Vec::new(),
+        left_out: BTreeSet::new(),
+        closed: Vec::new(),
         events: Vec::new(),
         mode: translator.run_mode(),
         translator,
@@ -160,8 +173,9 @@ pub fn start(
         repeat: None,
         recording: None,
         busy: false,
-        refused: false,
+        refused: BTreeSet::new(),
         told: None,
+        list_changed: true,
     };
     std::thread::Builder::new().name("ku-keys".into()).spawn(move || {
         let run = std::panic::AssertUnwindSafe(|| reader.run());
@@ -228,6 +242,7 @@ impl Reader {
             match cmd {
                 Cmd::Control(c) => self.control(c),
                 Cmd::Take(take) => self.take = take,
+                Cmd::LeaveOut(which) => self.leave_out(which),
                 Cmd::LetGo => {
                     self.everything_up();
                     let _ = self.typist.send(Work::Modifiers);
@@ -279,16 +294,19 @@ impl Reader {
     }
 
     fn look_at(&mut self, path: PathBuf) {
-        if self.keyboards.iter().any(|k| k.path == path) {
+        if self.keyboards.iter().any(|k| k.path == path) || self.closed.iter().any(|(p, _)| *p == path) {
             return;
         }
+        self.refused.remove(&path);
         match Keyboard::open(&path, &self.rights, self.only.is_some()) {
-            Ok(Some(k)) if k.name == typist::NAME || self.only.is_some_and(|id| id != k.id) => {}
+            Ok(Some(k)) if k.name == typist::NAME || self.only.is_some_and(|ids| !ids.contains(&k.id)) => {}
+            Ok(Some(k)) if self.left_out.contains(&k.known_as()) => self.leave(k),
             Ok(Some(k)) => {
                 crate::log_info!("found the keyboard {} ({})", k.name, path.display());
                 self.keyboards.push(k);
+                self.list_changed = true;
             }
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => self.refused = true,
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => drop(self.refused.insert(path)),
             // Not a keyboard, or gone already.
             Ok(None) | Err(_) => {}
         }
@@ -299,15 +317,50 @@ impl Reader {
             match change {
                 Change::Here(path) => self.look_at(path),
                 Change::Gone(path) => self.lose(&path),
-                Change::Many => self.look_at_all(),
+                Change::Many => {
+                    self.closed.clear();
+                    self.refused.clear();
+                    self.list_changed = true;
+                    self.look_at_all();
+                }
             }
         }
     }
 
+    /// It is none of our business. This closes it.
+    fn leave(&mut self, mut k: Keyboard) {
+        crate::log_info!("the settings leave out the keyboard {} ({})", k.name, k.path.display());
+        k.let_go();
+        self.closed.push((k.path.clone(), k.plugged()));
+        self.list_changed = true;
+    }
+
+    /// The user chose.
+    fn leave_out(&mut self, which: BTreeSet<String>) {
+        self.left_out = which;
+        let is_out = |k: &mut Keyboard| self.left_out.contains(&k.known_as());
+        let now_out: Vec<Keyboard> = self.keyboards.extract_if(.., is_out).collect();
+        if now_out.iter().any(Keyboard::is_taken) {
+            // What is down on it comes up where we do not see it.
+            self.events.clear();
+            self.everything_up();
+        }
+        now_out.into_iter().for_each(|k| self.leave(k));
+        let is_back = |(_, k): &mut (PathBuf, Plugged)| !self.left_out.contains(&k.id);
+        let back: Vec<_> = self.closed.extract_if(.., is_back).collect();
+        back.into_iter().for_each(|(path, _)| self.look_at(path));
+    }
+
     /// A keyboard was unplugged. What is down on it never comes up.
     fn lose(&mut self, path: &Path) {
+        self.refused.remove(path);
+        if let Some(i) = self.closed.iter().position(|(p, _)| p == path) {
+            self.closed.remove(i);
+            self.list_changed = true;
+        }
         let Some(i) = self.keyboards.iter().position(|k| k.path == path) else { return };
         let k = self.keyboards.remove(i);
+        self.list_changed = true;
         crate::log_info!("the keyboard {} is gone", k.name);
         if k.is_taken() && !k.is_idle() {
             self.everything_up();
@@ -354,10 +407,15 @@ impl Reader {
             found: self.keyboards.len(),
             taken: self.keyboards.iter().filter(|k| k.is_taken()).count(),
             busy: self.busy,
-            refused: self.refused && self.keyboards.is_empty(),
+            refused: !self.refused.is_empty() && self.keyboards.is_empty(),
         };
         if self.told.replace(count) != Some(count) {
             (self.tell)(News::Keyboards(count));
+        }
+        if std::mem::take(&mut self.list_changed) {
+            let ours = self.keyboards.iter().map(Keyboard::plugged);
+            let all = ours.chain(self.closed.iter().map(|(_, k)| k.clone())).collect();
+            (self.tell)(News::Plugged(all));
         }
     }
 
@@ -378,10 +436,11 @@ impl Reader {
         let until = now_us();
         let mut gone = Vec::new();
         for k in &mut self.keyboards {
-            let mut events = Vec::new();
+            let (mut events, before) = (Vec::new(), k.is_typed_on());
             if k.read(&mut events).is_err() {
                 gone.push(k.path.clone());
             }
+            self.list_changed |= k.is_typed_on() != before;
             // Of the others the desktop has the keys.
             if k.is_taken() {
                 self.events.extend(events.into_iter().map(|e| (e, k.kind == Kind::WithPointer)));

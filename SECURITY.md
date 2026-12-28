@@ -37,14 +37,14 @@ On Ubuntu:
 | Its engine has the group `input`, so it can read keyboards and you do not have to join that group; the group can also make a virtual keyboard (`/dev/uinput`) | removing it |
 | The service and the extension are on, for you alone | switching it off |
 | Your settings, in `~/.config/samehands` | you: they are kept |
-| Copies of settings that worked, in `~/.local/state/samehands` | you: they are kept |
+| Copies of settings that worked, and a list of the keyboards you have typed on, in `~/.local/state/samehands` | you: they are kept |
 
 How to switch it off, remove it, or get the keyboard back without Same Hands is in the guides for [Windows](docs/guide.md#if-the-keyboard-misbehaves) and [Ubuntu](docs/linux.md#if-you-cannot-type).
 
 ## What protects it
 
-- The programs are in folders that only an administrator can change, so nothing else can slip in and borrow their rights. Same Hands asks Windows where these folders are, and trusts no variable that another program could have set.
-- Logs and copies of your settings can be read by you and by administrators, not by other accounts on the computer.
+- The programs are in folders that only an administrator can change, so nothing else can slip in and borrow their rights. Its programs ask Windows where these folders are, and trust no variable that another program could have set.
+- The engine's logs and its copies of your settings can be read by you and by administrators, not by other accounts on the computer.
 - The settings file cannot start programs by itself. But a shortcut can type text and press keys, in any window, also one that runs as administrator. Treat a settings file from somebody else like a script: read it first.
 - The window you see runs with your normal rights. Only the part that handles the keys, and installing, run as administrator.
 - On Ubuntu only the installation needs an administrator. The engine has your rights and that one group, which it uses only to open keyboards and to make its own. It hands keys to no other program, except to the window while it is in front and records a shortcut.

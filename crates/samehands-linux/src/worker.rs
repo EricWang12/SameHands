@@ -2,7 +2,8 @@
 //! with it whether the keyboards are ours.
 
 use crate::actions::{self, Actions, notify};
-use crate::keyboards;
+use crate::choice::Known;
+use crate::keyboards::{self, Plugged};
 use crate::login::{self, Login};
 use crate::reader::{self, Cmd, Count, News, Shared};
 use crate::service::{Service, Status};
@@ -22,7 +23,7 @@ use samehands_host::configio::{self, ConfigRoot, LastGood};
 use samehands_host::icon::{Badge, IconState};
 use samehands_host::switch::Mode;
 use samehands_host::watchdog::Silence;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -60,6 +61,8 @@ enum Event {
 struct Report {
     first_error: Option<String>,
     habits: Convention,
+    /// The keyboards that are left alone, in small letters.
+    left_out: BTreeSet<String>,
 }
 
 fn read_settings(
@@ -75,7 +78,8 @@ fn read_settings(
         .first_config_error()
         .map(|d| format!("{}:{}:{} {} {}", d.file, d.line, d.col, d.code, d.message));
     log_info!("settings {generation} read: {} error(s)", loaded.error_count());
-    (loaded.output.config.clone(), Report { first_error, habits: loaded.output.habits })
+    let left_out = loaded.output.left_out.iter().map(|id| id.to_ascii_lowercase()).collect();
+    (loaded.output.config.clone(), Report { first_error, habits: loaded.output.habits, left_out })
 }
 
 /// Read the settings again when their files change, or when asked to.
@@ -161,6 +165,9 @@ struct Program {
     shell: Shell,
     cfg: Arc<EngineConfig>,
     report: Report,
+    plugged: Vec<Plugged>,
+    /// The keyboards that the user knows of.
+    known: Known,
     /// The app in front.
     front: App,
     facts: Facts,
@@ -237,6 +244,11 @@ impl Program {
         self.shared.send(Cmd::Take(self.facts.shell && self.facts.active && !self.off));
     }
 
+    /// Which keyboards the window offers. The settings or the keyboards have changed.
+    fn choose(&mut self) {
+        self.status.set_keyboards(self.known.choice(&self.plugged, &self.report.left_out));
+    }
+
     fn once(&mut self, title: &str, text: &str) {
         if self.shown.insert(text.into()) {
             notify(&self.bus, title, text);
@@ -284,6 +296,8 @@ impl Program {
                 }
                 (self.cfg, self.report) = (cfg.clone(), report);
                 self.control(Control::SetConfig(cfg));
+                self.shared.send(Cmd::LeaveOut(self.report.left_out.clone()));
+                self.choose();
                 self.place(false);
             }
             Event::Reader(News::Mode(mode)) => {
@@ -295,6 +309,10 @@ impl Program {
                 }
             }
             Event::Reader(News::Keyboards(count)) => self.facts.keyboards = count,
+            Event::Reader(News::Plugged(all)) => {
+                self.plugged = all;
+                self.choose();
+            }
             Event::Reader(News::Engine(e)) => match e {
                 EngineEvent::PanicReset => notify(
                     &self.bus,
@@ -425,6 +443,8 @@ fn start(options: Options, rights: Rights) -> Result<(), Box<dyn std::error::Err
         .any(|k| k.id.bus == BUS_I8042);
     let typist =
         Typist::new(rights, internal).map_err(|e| format!("no keyboard of our own (/dev/uinput): {e}"))?;
+    // The first thing that it hears, so it never reads one of them.
+    shared.send(Cmd::LeaveOut(report.left_out.clone()));
     let tell = events.clone();
     reader::start(shared.clone(), cfg.clone(), rights, &typist, work.clone(), options.reader, move |n| {
         let _ = tell.send(Event::Reader(n));
@@ -466,6 +486,8 @@ fn start(options: Options, rights: Rights) -> Result<(), Box<dyn std::error::Err
         shell,
         cfg,
         report: report.clone(),
+        plugged: Vec::new(),
+        known: Known::new(paths::state_dir().join("keyboards")),
         front: App::default(),
         facts,
         new: false,
@@ -495,6 +517,19 @@ fn is_the_only_one(bus: &Connection) -> zbus::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_say_which_keyboards_are_left_alone() {
+        let dir = std::env::temp_dir().join(format!("samehands-left-out-{}", std::process::id()));
+        let root = paths::config_root(Some(dir.clone()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = "version = 1\n[device.\"05AC:024F\"]\nenabled = false\n[device.\"1:2\"]\nenabled = true\n";
+        std::fs::write(dir.join("samehands.toml"), text).unwrap();
+        let (_, report) = read_settings(&root, 1, &mut LastGood::new(None));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(report.first_error, None);
+        assert_eq!(report.left_out, BTreeSet::from(["05ac:024f".to_string()]));
+    }
 
     #[test]
     fn the_menu_says_what_is_the_matter_with_the_extension() {

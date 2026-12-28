@@ -98,19 +98,39 @@ if (-not (Test-Admin)) {
     }
 }
 
+# True when the file is owned by BUILTIN\Administrators, SYSTEM, or the account this elevated
+# script runs as (compared by SID, so it works in every language). Same Hands writes its journal and
+# backup only from an elevated process, which owns them as Administrators (or as the creating
+# admin account where the "default owner" policy says so). A file in that folder owned by anyone
+# else may have been planted by a standard user (%ProgramData% subfolders are writable by Users
+# unless locked down), and this script runs elevated. The -User parameter is deliberately not
+# trusted: it comes from the unelevated caller.
+function Test-TrustedOwner {
+    param([string]$Path)
+    try {
+        $sid = (Get-Acl -LiteralPath $Path).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+        $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        return ($sid -eq 'S-1-5-32-544' -or $sid -eq 'S-1-5-18' -or $sid -eq $me)
+    } catch {
+        return $false
+    }
+}
+
 # --- Logging ---------------------------------------------------------------------------------
 $logDir = Join-Path $ProgramData 'samehands'
-if (-not (Test-Path -LiteralPath $logDir)) {
-    try { New-Item -ItemType Directory -Path $logDir -Force | Out-Null } catch { }
+# Same Hands makes this folder, with rights that keep other programs out. Without it there is no log: one
+# made here could be filled by anybody, and Same Hands would trust it later.
+$script:LogFile = $null
+if ((Test-Path -LiteralPath $logDir) -and (Test-TrustedOwner -Path $logDir)) {
+    $script:LogFile = Join-Path $logDir ('restore-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 }
-$script:LogFile = Join-Path $logDir ('restore-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $script:Problems = New-Object System.Collections.ArrayList
 
 function Write-Step {
     param([string]$Message)
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
     Write-Host $line
-    try { Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8 } catch { }
+    if ($script:LogFile) { try { Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8 } catch { } }
 }
 
 function Add-Problem {
@@ -133,24 +153,6 @@ function Invoke-Native {
         return [pscustomobject]@{ Code = $LASTEXITCODE; Output = $lines }
     } finally {
         $ErrorActionPreference = $saved
-    }
-}
-
-# True when the file is owned by BUILTIN\Administrators, SYSTEM, or the account this elevated
-# script runs as (compared by SID, so it works in every language). Same Hands writes its journal and
-# backup only from an elevated process, which owns them as Administrators (or as the creating
-# admin account where the "default owner" policy says so). A file in that folder owned by anyone
-# else may have been planted by a standard user (%ProgramData% subfolders are writable by Users
-# unless locked down), and this script runs elevated. The -User parameter is deliberately not
-# trusted: it comes from the unelevated caller.
-function Test-TrustedOwner {
-    param([string]$Path)
-    try {
-        $sid = (Get-Acl -LiteralPath $Path).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
-        $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        return ($sid -eq 'S-1-5-32-544' -or $sid -eq 'S-1-5-18' -or $sid -eq $me)
-    } catch {
-        return $false
     }
 }
 
@@ -250,7 +252,7 @@ function Set-ScancodeMap {
 }
 
 Write-Step "restore-keyboard starting (user $User)."
-Write-Step "Log: $($script:LogFile)"
+if ($script:LogFile) { Write-Step "Log: $($script:LogFile)" }
 
 # --- 1. Signal the stop event ----------------------------------------------------------------
 try {

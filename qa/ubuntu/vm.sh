@@ -25,7 +25,7 @@ boot() {
     exec qemu-system-x86_64 -name "$name" -machine q35,accel=kvm -cpu host -smp 6 -m 5120 \
         -drive "file=$d/disk.qcow2,if=virtio,cache=unsafe" "$@" \
         -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$port-:22" -device virtio-net-pci,netdev=n0 \
-        -device VGA,edid=on,xres=1440,yres=900 -device qemu-xhci -device usb-kbd,id=kbd0 -device usb-tablet \
+        -device VGA,id=screen,edid=on,xres=1440,yres=900 -device qemu-xhci -device usb-kbd,id=kbd0 -device usb-tablet \
         -display none -qmp "unix:$d/qmp.sock,server=on,wait=off" -serial "file:$d/serial.log"
 }
 

@@ -45,6 +45,10 @@ What an app knows itself, such as ⌘C or ⌘F, arrives as its own Ctrl shortcut
 
 The **Shortcuts** page lists all of them. There you can also change them.
 
+## Several keyboards
+
+Once you have typed on more than one, the **Setup** page lists them. Same Hands leaves alone each one you untick: it does not read it, and every key works as without Same Hands. Two keyboards of the same model go together.
+
 ## In a terminal
 
 | Command | |
@@ -59,7 +63,7 @@ Your settings are in `~/.config/samehands`. What the engine did is in `journalct
 
 ## What it can see
 
-The engine reads the keyboard, so it is careful with it. Only the engine has the right to, not you and not your other programs; it keeps nothing, sends nothing and never goes online. The extension in the desktop tells it which app is in front: the app's name and process, no titles.
+The engine reads the keyboard, so it is careful with it. Only the engine has the right to, not you and not your other programs; it keeps no keys, sends nothing and never goes online. It only remembers which keyboards you have typed on, for the list in the window. The extension in the desktop tells it which app is in front: the app's name and process, no titles.
 
 ## What is different from Windows
 

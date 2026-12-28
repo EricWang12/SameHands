@@ -120,7 +120,11 @@ pub fn input(
             report.push(Check::skip("input", s.name, "required window not available in the sandbox"));
             continue;
         };
-        winutil::focus(hwnd);
+        if !winutil::focus(hwnd) {
+            let front = winutil::front_name();
+            report.push(Check::fail("input", s.name, "its window in front", front, "nothing was typed"));
+            continue;
+        }
         winutil::pump_messages(80);
         recorder.reset();
         inject_stream(cfg, s.stream);
@@ -165,10 +169,12 @@ pub fn windows(report: &mut Report, cfg: &EngineConfig, _recorder: &super::recor
         winutil::pump_messages(150);
         let mut visited: HashSet<isize> = HashSet::new();
         visited.insert(key(winutil::foreground()));
+        let mut seen = vec![winutil::front_name()];
         for _ in 0..notepads.len() {
             inject_stream(cfg, stream);
             winutil::pump_messages(350);
             visited.insert(key(winutil::foreground()));
+            seen.push(winutil::front_name());
         }
         let all_visited = notepads.iter().all(|h| visited.contains(&key(*h)));
         report.push(if all_visited {
@@ -177,8 +183,8 @@ pub fn windows(report: &mut Report, cfg: &EngineConfig, _recorder: &super::recor
             Check::fail(
                 "windows",
                 name,
-                "every app window visited",
-                "some window never came forward",
+                format!("every app window visited: {notepads:?}"),
+                seen.join(", "),
                 "cycle did not reach all windows",
             )
         });

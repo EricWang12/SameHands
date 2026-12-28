@@ -58,8 +58,10 @@ fn is_name_surrogate(tag: u32) -> bool {
 /// Hardened read (design §5.5): refuse symlinks/junctions, several hard links, files over 1 MiB;
 /// accept cloud-file placeholders (OneDrive), which a normal read hydrates.
 pub fn read_hardened(path: &Path) -> Result<String, ReadError> {
-    if !path.exists() {
-        return Err(ReadError::Missing);
+    match path.try_exists() {
+        Ok(true) => {}
+        Ok(false) => return Err(ReadError::Missing),
+        Err(e) => return Err(ReadError::Io(e.to_string())),
     }
     if let Some(dir) = path.parent()
         && let Ok(Some(tag)) = reparse_tag(dir, true)
@@ -130,4 +132,18 @@ pub fn load_and_compile(
     last_good: Option<&mut LastGood>,
 ) -> Loaded {
     shared::load_and_compile(root, read_hardened, facts, advisory, generation, explain, last_good)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a file that is not there is missing. Without the last good settings the engine would quietly work
+    /// with the built-in ones.
+    #[test]
+    fn a_file_that_cannot_be_asked_for_is_not_missing() {
+        let dir = std::env::temp_dir();
+        assert!(matches!(read_hardened(&dir.join("samehands-nothing-here.toml")), Err(ReadError::Missing)));
+        assert!(matches!(read_hardened(&dir.join("no|name.toml")), Err(ReadError::Io(_))));
+    }
 }

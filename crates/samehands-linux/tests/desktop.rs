@@ -1,12 +1,18 @@
-//! The engine's side of the talk with the extension in GNOME Shell, on a real bus, with a pretend shell.
+//! What the engine says to the others on the bus: with the extension in GNOME Shell (a pretend one here), and
+//! with our window. The bus is real.
 #![cfg(target_os = "linux")]
 
-use samehands_linux::bus::{SHELL, SHELL_PATH};
+use samehands_host::keyboards::FoundKeyboard;
+use samehands_linux::bus::{ENGINE, ENGINE_PATH, SHELL, SHELL_PATH};
+use samehands_linux::client::Engine;
+use samehands_linux::reader::Shared;
+use samehands_linux::service::{Service, Status};
 use samehands_linux::setup;
 use samehands_linux::shell::{self, App, News, Shell};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 use zbus::blocking::Connection;
@@ -197,4 +203,21 @@ fn our_extension_runs_again_after_a_crash_of_the_desktop() {
     assert_eq!(setup::turn_extension_on(&conn), Ok(setup::Extension::Off), "what it was");
     assert_eq!(setup::extension(&conn), setup::Extension::On);
     assert!(!setup::extensions_are_off(&conn));
+}
+
+#[test]
+fn the_window_hears_which_keyboards_there_are() {
+    let bus = Bus::new();
+    let (engine, status) = (bus.connect(), Status::new());
+    let service =
+        Service { status: status.clone(), reader: Shared::new().unwrap(), recording: Mutex::new(None) };
+    engine.object_server().at(ENGINE_PATH, service).unwrap();
+    let window = Engine(bus.connect());
+    assert_eq!(window.keyboards(), [], "the engine does not run");
+    engine.request_name(ENGINE).unwrap();
+    assert_eq!(window.keyboards(), []);
+    let all = [("0001:0001", "Built-in keyboard", 1), ("05ac:024f", "Apple Keyboard", 2)];
+    let all = all.map(|(id, name, count)| FoundKeyboard { id: id.into(), name: name.into(), count });
+    status.set_keyboards(all.to_vec());
+    assert_eq!(window.keyboards(), all);
 }

@@ -7,6 +7,7 @@
 
 use crate::bus::{ENGINE, ENGINE_PATH};
 use crate::reader::{Cmd, Shared};
+use samehands_host::keyboards::FoundKeyboard;
 use samehands_host::switch::Mode;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
@@ -23,13 +24,19 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// What everybody may know.
 pub struct Status {
     state: Mutex<(Mode, &'static str)>,
+    /// Those that the user can choose from.
+    keyboards: Mutex<Vec<FoundKeyboard>>,
     /// The process with the window in front.
     pub front: AtomicU32,
 }
 
 impl Status {
     pub fn new() -> Arc<Status> {
-        Arc::new(Status { state: Mutex::new((Mode::Inactive, "")), front: AtomicU32::new(0) })
+        Arc::new(Status {
+            state: Mutex::new((Mode::Inactive, "")),
+            keyboards: Mutex::default(),
+            front: AtomicU32::new(0),
+        })
     }
 
     pub fn set(&self, mode: Mode, why: &'static str) {
@@ -38,6 +45,10 @@ impl Status {
 
     pub fn get(&self) -> (Mode, &'static str) {
         *self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set_keyboards(&self, all: Vec<FoundKeyboard>) {
+        *self.keyboards.lock().unwrap_or_else(PoisonError::into_inner) = all;
     }
 }
 
@@ -64,6 +75,13 @@ impl Service {
     fn status(&self) -> (String, String) {
         let (mode, why) = self.status.get();
         (mode.name().into(), why.into())
+    }
+
+    /// The keyboards that are plugged in and that the user knows of, also those that the settings leave
+    /// out: what the settings call each, its name, and how many of this model there are.
+    fn keyboards(&self) -> Vec<(String, String, u32)> {
+        let all = self.status.keyboards.lock().unwrap_or_else(PoisonError::into_inner);
+        all.iter().map(|k| (k.id.clone(), k.name.clone(), k.count as u32)).collect()
     }
 
     /// From now on the caller gets the keys (as signals `Key`), and nobody else, until it says

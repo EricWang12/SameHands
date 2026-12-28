@@ -92,6 +92,11 @@ fn recover(g: &Guardian) {
 }
 
 pub fn run_supervisor(opts: SupervisorOptions) -> i32 {
+    // Somebody may have deleted the folder since the installation. Whoever makes it again decides who may
+    // write in it, so it has to be us, with the right rights, before anything is written.
+    if crate::util::is_elevated() {
+        let _ = crate::shared_folder::protect().and_then(|()| crate::shared_folder::protect_own_part());
+    }
     crate::logging::init("samehandsd-supervisor", false);
     let Some(_mutex) = single_instance() else {
         // Another supervisor runs for this user: nothing to do.

@@ -9,13 +9,15 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+use windows_sys::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows,
-    GetClassNameW, GetForegroundWindow, IsIconic, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW,
-    PostMessageW, RegisterClassW, SC_CLOSE, SC_KEYMENU, SW_RESTORE, SetForegroundWindow, ShowWindow,
-    ShowWindowAsync, TranslateMessage, WM_SYSCOMMAND, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, MSG, PM_REMOVE,
+    PeekMessageW, PostMessageW, RegisterClassW, SC_CLOSE, SC_KEYMENU, SW_RESTORE, SetForegroundWindow,
+    ShowWindow, ShowWindowAsync, TranslateMessage, WM_SYSCOMMAND, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_sys::core::BOOL;
 
@@ -143,14 +145,36 @@ pub fn focus(hwnd: HWND) -> bool {
         // SAFETY: async restore posted to the window's own thread.
         unsafe { ShowWindowAsync(hwnd, SW_RESTORE) };
     }
-    // SAFETY: plain calls; under the foreground lock they fail without waiting. The driver has just
-    // injected input, so it normally holds the right to set the foreground.
-    unsafe {
-        BringWindowToTop(hwnd);
-        SetForegroundWindow(hwnd);
+    let until = Instant::now() + Duration::from_millis(2000);
+    loop {
+        let front = foreground();
+        if front == hwnd {
+            return true;
+        }
+        // SAFETY: plain calls; under the foreground lock they fail without waiting. The window in front has
+        // the right to set another one, so the second try shares its input.
+        unsafe {
+            BringWindowToTop(hwnd);
+            if SetForegroundWindow(hwnd) == 0 {
+                let (this, other) =
+                    (GetCurrentThreadId(), GetWindowThreadProcessId(front, std::ptr::null_mut()));
+                if other != 0 && other != this && AttachThreadInput(this, other, 1) != 0 {
+                    SetForegroundWindow(hwnd);
+                    AttachThreadInput(this, other, 0);
+                }
+            }
+        }
+        pump_messages(60);
+        if Instant::now() >= until {
+            return foreground() == hwnd;
+        }
     }
-    pump_messages(60);
-    foreground() == hwnd
+}
+
+/// What is in front, for the report.
+pub fn front_name() -> String {
+    let front = foreground();
+    if front.is_null() { "nothing".into() } else { format!("{} {front:p}", class_name(front)) }
 }
 
 pub fn foreground() -> HWND {

@@ -34,6 +34,9 @@ pub fn run_elevated(args: &[String]) -> Result<(i32, String), String> {
     run_elevated_exe(&std::env::current_exe().map_err(|e| e.to_string())?, args)
 }
 
+/// The elevated child failed and could not leave its answer either.
+pub const NO_ANSWER: i32 = 97;
+
 fn answer_path() -> PathBuf {
     crate::paths::shared_dir().join("last-command.txt")
 }
@@ -94,7 +97,15 @@ pub fn run_elevated_exe(exe: &Path, args: &[String]) -> Result<(i32, String), St
     let mut code = 1u32;
     // SAFETY: valid process handle.
     unsafe { GetExitCodeProcess(h.0, &mut code) };
-    Ok((code as i32, read_answer(&answer_path(), &id)))
+    let path = answer_path();
+    let said = match code as i32 {
+        NO_ANSWER => format!(
+            "Same Hands cannot use the folder {}. Another program may have a file in it open.\n",
+            crate::paths::shared_dir().display()
+        ),
+        _ => read_answer(&path, &id),
+    };
+    Ok((code as i32, said))
 }
 
 #[cfg(test)]

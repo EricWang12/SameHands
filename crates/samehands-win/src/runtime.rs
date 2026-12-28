@@ -680,6 +680,12 @@ fn settle(owed: &mut Vec<Slot>, steps: &[LedgerStep], sent: usize) {
     }
 }
 
+/// What to let go of before a batch: not the keys in it. The engine counts those as it wrote them, and would
+/// take a release that it did not order for one from outside.
+fn due(owed: &[Slot], steps: &[LedgerStep]) -> Vec<Slot> {
+    owed.iter().copied().filter(|o| steps.iter().all(|s| s.slot != *o)).collect()
+}
+
 struct Injector {
     shared: Arc<Shared>,
     batch: Vec<INPUT>,
@@ -775,11 +781,13 @@ impl Injector {
 
     /// Try again to let go of what is owed. Until Windows takes input, this changes nothing.
     fn pay_owed(&mut self) {
+        let due = due(&self.owed, &self.ledger);
         let mask = self.shared.mask_vk.load(Ordering::Relaxed) as u16;
-        if self.owed.is_empty() || !recovery_release(&self.owed, mask) {
+        if due.is_empty() || !recovery_release(&due, mask) {
             return;
         }
-        for (vk, scan, ext) in self.owed.drain(..) {
+        self.owed.retain(|o| !due.contains(o));
+        for (vk, scan, ext) in due {
             if let Some(g) = &self.shared.guardian {
                 g.remove(vk, scan, ext);
             }
@@ -990,6 +998,10 @@ mod tests {
         // Only the first part of a batch went out.
         settle(&mut owed, &[step(false, TAB, 0), step(false, ALT, 2)], 1);
         assert_eq!(owed, [ALT]);
+        // A batch that presses it again settles it. Without that, it goes up before the batch.
+        assert_eq!(due(&owed, &[step(true, ALT, 0), step(true, TAB, 1)]), []);
+        assert_eq!(due(&owed, &[step(true, TAB, 0)]), [ALT]);
+        assert_eq!(due(&owed, &[]), [ALT]);
     }
 
     /// The config on a PC with these settings, after the Restart they need.

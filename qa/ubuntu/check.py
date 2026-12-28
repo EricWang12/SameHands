@@ -42,6 +42,8 @@ class Skipped(Exception):
 class Machine:
     def __init__(self, name):
         self.name = name
+        # The keys come from the keyboard of this screen. Without one, they come from the newest that has none.
+        self.screen = None
         s = socket.socket(socket.AF_UNIX)
         s.connect(f"{VMS}/{name}/qmp.sock")
         self.qmp = s.makefile("rw")
@@ -91,7 +93,8 @@ class Machine:
 
     def key(self, name, down):
         key = {"type": "qcode", "data": QCODES.get(name, name)}
-        self.hardware("input-send-event", events=[{"type": "key", "data": {"down": down, "key": key}}])
+        screen = {"device": self.screen} if self.screen else {}
+        self.hardware("input-send-event", events=[{"type": "key", "data": {"down": down, "key": key}}], **screen)
         time.sleep(0.012)
 
     def tap(self, chord):
@@ -717,6 +720,103 @@ def check_keyboards(m):
             except Failed as e:
                 raise Failed(f"{choice}:\n    {e}")
     finally:
+        m.run("sh", "-c", f"pkill -x samehands-setti; rm -rf {SETTINGS}; mv /tmp/kept {SETTINGS}")
+    time.sleep(1.2)
+
+
+def check_chosen_keyboards(m):
+    """With several keyboards, the window lets the user choose. One that is left out works as without Same Hands."""
+    usb, ps2, heading = "QEMU USB Keyboard", "PS/2 keyboard", "Use Same Hands on"
+    ours = [("opt+left", "Ctrl+Left"), ("cmd+left", "Home"), ("a", "a")]
+    itself = [("opt+left", "Alt+Left"), ("cmd+k", "Super+k"), ("a", "a")]
+
+    def use(keyboard):
+        m.screen = "screen" if keyboard == usb else None
+
+    def keys(keyboard, rows):
+        use(keyboard)
+        until(lambda: m.arrives(rows[0][0]) == rows[0][1], f"{keyboard}: {rows[0][0]} is {rows[0][1]}")
+        table(m, rows)
+
+    def restart(between="true"):
+        m.run("sh", "-c", f"samehands stop; {between}; samehands start")
+        until(lambda: m.run("samehands", "status").splitlines()[0].endswith(" on"), "the engine works", 10)
+
+    def asks():
+        return any(t.startswith(heading) for t in m.ask(texts=True))
+
+    def plug(name, **where):
+        def add():
+            # One that was pulled out keeps its name for a moment.
+            with contextlib.suppress(Failed):
+                m.hardware("device_add", driver="usb-kbd", id=name, **where)
+                return True
+        until(add, f"{name} is plugged in")
+
+    m.run("sh", "-c", f"rm -rf /tmp/kept; cp -a {SETTINGS} /tmp/kept")
+    plug("chosen", display="screen")
+    m.hardware("device_del", id="kbd0")
+    try:
+        restart("rm -f ~/.local/state/samehands/keyboards")
+        m.window("org.gnome.TextEditor")
+        keys(usb, ours)
+        open_window(m)
+        m.press("Setup")
+        m.says("Your keyboard")
+        time.sleep(2.5)
+        if asks():
+            raise Failed("it asks about a keyboard that nobody has typed on yet")
+        m.window("org.gnome.TextEditor")
+        keys(ps2, ours)
+        m.says(heading, usb, ps2)
+        for off, on in ((ps2, usb), (usb, ps2)):
+            m.press(off)
+            keys(off, itself)
+            keys(on, ours)
+            restart()
+            keys(off, itself)
+            keys(on, ours)
+            m.press(off)
+            keys(off, ours)
+
+        # What is down on it at that moment comes up.
+        use(usb)
+        m.key("cmd", True)
+        m.press(usb)
+        use(ps2)
+        until(lambda: m.arrives("a") == "a", "⌘ is up")
+        use(usb)
+        m.key("cmd", False)
+        keys(usb, itself)
+
+        # It is known in another port too.
+        m.hardware("device_del", id="chosen")
+        until(lambda: not asks(), "with one keyboard there is nothing to choose")
+        plug("chosen", display="screen", port="4")
+        m.says(heading, usb, ps2)
+        keys(usb, itself)
+
+        # Caps Lock is for all of them.
+        for keyboard, letter, light in ((usb, "A", "1"), (ps2, "a", "0")):
+            use(keyboard)
+            m.tap("caps_lock")
+            until(lambda: m.run("sh", "-c", "cat /sys/class/leds/*::capslock/brightness | sort -u") == light,
+                  f"each light is {light}")
+            for each in (ps2, usb):
+                keys(each, [("a", letter)])
+
+        plug("same")
+        m.says(f"{usb} (2)", "Two of the same model are on or off together.")
+        m.hardware("device_del", id="same")
+        m.press(usb)
+        for each in (usb, ps2):
+            keys(each, ours)
+    finally:
+        m.screen = None
+        for name in ("chosen", "same"):
+            with contextlib.suppress(Failed):
+                m.hardware("device_del", id=name)
+        plug("kbd0")
         m.run("sh", "-c", f"pkill -x samehands-setti; rm -rf {SETTINGS}; mv /tmp/kept {SETTINGS}")
     time.sleep(1.2)
 
