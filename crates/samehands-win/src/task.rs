@@ -66,7 +66,7 @@ fn schtasks(args: &[&str]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     // The settings app has no console: without this flag each call would flash one up.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let out = Command::new("schtasks.exe")
+    let out = Command::new(crate::paths::system32().join("schtasks.exe"))
         .args(args)
         .creation_flags(CREATE_NO_WINDOW)
         .output()

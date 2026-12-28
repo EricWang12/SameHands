@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
-      - run: qa/sandbox/run-sandbox-tests.ps1
+      - run: qa/sandbox/run-sandbox-tests.ps1 -E2ETimeoutMinutes 5
         shell: powershell
       - if: always()
         shell: pwsh
@@ -21,3 +21,19 @@ jobs:
         with:
           name: install-results
           path: qa/sandbox/results
+
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: scripts/package.ps1
+        shell: pwsh
+      - shell: pwsh
+        run: |
+          Get-Content CHANGELOG.md
+          Get-Item target/package/*.zip, target/package/*.sha256 | Format-Table Name, Length
+          Get-Content target/package/*.sha256
+          Expand-Archive target/package/*.zip out; Get-ChildItem out -Recurse | Format-Table Name, Length
+          & (Get-Item out/*/samehands.exe).FullName --version

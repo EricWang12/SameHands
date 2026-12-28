@@ -1,7 +1,9 @@
-//! File locations (design §5.4, config-spec §2.2). Paths come from %APPDATA%, %LOCALAPPDATA%,
-//! %ProgramData% and %ProgramFiles%.
+//! File locations (design §5.4, config-spec §2.2). The user's own folders come from %APPDATA% and
+//! %LOCALAPPDATA%. The folders that only administrators can change never come from a variable: any
+//! program of the user can set `ProgramFiles` or `ProgramData` for the processes that run as administrator.
 
-use std::path::PathBuf;
+use crate::registry::{Hive, get_unexpanded};
+use std::path::{Path, PathBuf};
 
 fn env_dir(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(fallback))
@@ -15,12 +17,34 @@ pub fn local_appdata() -> PathBuf {
     env_dir("LOCALAPPDATA", r"C:\Users\Default\AppData\Local")
 }
 
+/// `C:\ProgramData`. Not from `SHGetKnownFolderPath`, which puts the variable `SystemDrive` into it.
 pub fn program_data() -> PathBuf {
-    env_dir("ProgramData", r"C:\ProgramData")
+    let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+    on_the_system_drive(get_unexpanded(Hive::LocalMachine, key, "ProgramData"), "ProgramData", &system32())
 }
 
+/// `C:\Program Files`.
 pub fn program_files() -> PathBuf {
-    env_dir("ProgramFiles", r"C:\Program Files")
+    let key = r"SOFTWARE\Microsoft\Windows\CurrentVersion";
+    on_the_system_drive(
+        get_unexpanded(Hive::LocalMachine, key, "ProgramFilesDir"),
+        "Program Files",
+        &system32(),
+    )
+}
+
+/// A folder as the registry names it, with the drive that Windows runs from. Anything that is then not a
+/// full path (another variable in it, say) becomes the usual folder.
+fn on_the_system_drive(named: Option<String>, usual: &str, system32: &Path) -> PathBuf {
+    let drive = system32.to_string_lossy().chars().take(2).collect::<String>();
+    let full = named.map(|n| match n.get(..13) {
+        Some(v) if v.eq_ignore_ascii_case("%SystemDrive%") => format!("{drive}{}", &n[13..]),
+        _ => n,
+    });
+    match full {
+        Some(p) if !p.contains('%') && p.get(1..3) == Some(":\\") => PathBuf::from(p),
+        _ => PathBuf::from(format!("{drive}\\{usual}")),
+    }
 }
 
 /// `%LOCALAPPDATA%\samehands\machine.toml` (local state, never synced).
@@ -110,4 +134,43 @@ pub use samehands_host::configio::ConfigRoot;
 /// `config_root` in local `machine.toml` > `%APPDATA%\samehands\`.
 pub fn config_root(explicit: Option<PathBuf>) -> ConfigRoot {
     ConfigRoot::choose(explicit, &local_machine_toml(), appdata().join("samehands"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_protected_folders_do_not_follow_the_variables() {
+        // Another process, because the variables of this one belong to all the tests.
+        if std::env::var_os("SAMEHANDS_TEST_FOLDERS").is_some() {
+            println!("{}|{}|{}", program_files().display(), program_data().display(), system32().display());
+            return;
+        }
+        let me = std::env::current_exe().unwrap();
+        let mut c = std::process::Command::new(me);
+        c.args(["--exact", "paths::tests::the_protected_folders_do_not_follow_the_variables", "--nocapture"]);
+        for v in ["ProgramFiles", "ProgramW6432", "ProgramData", "ALLUSERSPROFILE", "SystemDrive"] {
+            c.env(v, r"X:\planted");
+        }
+        let out = c.env("SAMEHANDS_TEST_FOLDERS", "1").output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let expected = format!("{}|{}|", program_files().display(), program_data().display());
+        assert!(text.contains(&expected) && !text.contains("planted") && !text.contains("X:"), "{text}");
+        assert!(program_files().is_dir() && program_data().is_dir());
+    }
+
+    #[test]
+    fn a_folder_from_the_registry_is_a_full_path() {
+        let at = |named: &str| on_the_system_drive(Some(named.into()), "ProgramData", Path::new(r"D:\W\S"));
+        assert_eq!(at(r"%SystemDrive%\ProgramData"), Path::new(r"D:\ProgramData"));
+        assert_eq!(at(r"E:\Shared"), Path::new(r"E:\Shared"));
+        for other in [r"%Planted%\x", r"\\server\share", "", "é"] {
+            assert_eq!(at(other), Path::new(r"D:\ProgramData"), "{other}");
+        }
+        assert_eq!(
+            on_the_system_drive(None, "ProgramData", Path::new(r"D:\W")),
+            Path::new(r"D:\ProgramData")
+        );
+    }
 }

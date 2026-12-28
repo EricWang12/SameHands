@@ -12,7 +12,7 @@ Tell us the version, what an attacker could do, and the steps to get there. Only
 
 - It looks at each key to decide which shortcut it belongs to, and forgets it.
 - Logs hold shortcuts and kinds of keys ("a letter"), never the text you type.
-- It never goes online. No program of Same Hands contains networking code, and a check on every change refuses it.
+- It never goes online. No program of Same Hands has code to go online, and a check on every change refuses the usual libraries for it. On Ubuntu it talks to the desktop over D-Bus, inside the computer.
 - To tell a terminal from the editor around it, it asks an app on Windows for the type of the field that has the keyboard, never for its text. On Ubuntu, its extension in the desktop tells it which app is in front: the name and the process, no titles.
 
 ## What it changes on your computer
@@ -43,10 +43,12 @@ How to switch it off, remove it, or get the keyboard back without Same Hands is 
 
 ## What protects it
 
-- The programs are in folders that only an administrator can change, so nothing else can slip in and borrow their rights.
-- The settings file is treated as untrusted: it can choose shortcuts, but it cannot start programs.
+- The programs are in folders that only an administrator can change, so nothing else can slip in and borrow their rights. Same Hands asks Windows where these folders are, and trusts no variable that another program could have set.
+- Logs and copies of your settings can be read by you and by administrators, not by other accounts on the computer.
+- The settings file cannot start programs by itself. But a shortcut can type text and press keys, in any window, also one that runs as administrator. Treat a settings file from somebody else like a script: read it first.
 - The window you see runs with your normal rights. Only the part that handles the keys, and installing, run as administrator.
-- On Ubuntu only the installation needs an administrator. The engine has your rights and that one group, which it uses only to open keyboards and to make its own. No other program gets keys from it, except the window while it is in front and records a shortcut.
+- On Ubuntu only the installation needs an administrator. The engine has your rights and that one group, which it uses only to open keyboards and to make its own. It hands keys to no other program, except to the window while it is in front and records a shortcut.
+- None of this protects you from malicious software that already runs under your own account.
 
 The details are in [the design](docs/design.md#8-safety-and-privacy) and, for Ubuntu, in [One app, three systems](docs/platforms.md#ubuntu).
 

@@ -121,6 +121,7 @@ A check is `pass`, `fail` or `skip`. Every assertion inside a check is listed as
 | C12–C14 | `stop` (samehandsd gone within 10 s, task kept), `start` (running again within 10 s), `stop` again |
 | E01 | `samehands-e2e.exe run --bin C:\samehands-run\bin --out … --suite input,windows,safety,recovery`: exit 0, a report with passing checks and none failed, no Same Hands process left behind; every driver check folded in |
 | U01 | `uninstall`: task and Program Files gone, no process, both registry keys exactly at the baseline, your configuration kept |
+| U02 | `turn-on`, as the app does it, from a folder like the download, with `ProgramFiles`, `ProgramData`, `SystemDrive` and `USERNAME` pointing elsewhere: everything still goes to the right places, the Start menu opens the app, other accounts cannot read the logs. Then the installed `samehands.exe uninstall`: only that program is left, under another name, and Windows deletes it and the folder at the restart |
 | F01 | a foreign map (Caps Lock → Left Ctrl, `… 1D003A00 …`): `apply` writes both entries, journals and backs up the foreign bytes; `uninstall` restores them byte for byte |
 | F02 | without a journal, `scancode-map remove` refuses (nonzero exit, points to `--force`) and leaves a foreign map alone; `remove --force` deletes it |
 | R01 | `apply` + `install` + hotkeys off, then the installed `restore-keyboard.ps1 -NonInteractive -User … -LocalAppData …`: exit 0, samehandsd gone, task gone, map and Toggle values back at the baseline, a restore log written, told to Restart |

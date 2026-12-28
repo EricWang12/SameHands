@@ -14,6 +14,7 @@ pub use linux::{Linux, snapshot as linux_snapshot};
 pub use mac::{Mac, snapshot as mac_snapshot};
 use samehands_config::terminals::Front;
 use samehands_core::config::KeyboardProfile;
+use samehands_host::keyboards::FoundKeyboard;
 use samehands_host::record::Recorded;
 use samehands_host::switch::{Power, Wanted};
 use std::path::Path;
@@ -39,6 +40,9 @@ pub struct Snapshot {
     pub rival: bool,
     /// How the Apple keyboard is connected ("USB"), if there is one. A Mac does not look for it.
     pub apple_keyboard: Option<&'static str>,
+    /// The connected keyboards that Same Hands can leave alone, each id once and always in the same order.
+    /// Empty where the system cannot tell them apart, and while nothing runs that could.
+    pub keyboards: Vec<FoundKeyboard>,
     pub computer: Computer,
 }
 

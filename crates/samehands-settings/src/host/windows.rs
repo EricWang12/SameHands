@@ -29,6 +29,7 @@ pub fn snapshot(facts: &Facts, apple_keyboard: Option<&'static str>, build: u32)
         working: facts.installed && facts.running && facts.engine == Some(Mode::Active),
         rival: facts.powertoys,
         apple_keyboard,
+        keyboards: Vec::new(),
         computer: Computer { name: name.into(), note },
     }
 }

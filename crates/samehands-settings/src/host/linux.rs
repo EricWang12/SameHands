@@ -25,6 +25,8 @@ pub fn snapshot(facts: &Facts, apple_keyboard: Option<&'static str>, computer: C
         working: matches!(&facts.engine, Some((Mode::Active, _))),
         rival: matches!(power, Power::Steps { rival: true, .. }),
         apple_keyboard,
+        // Until the engine leaves a keyboard alone, there is no choice.
+        keyboards: Vec::new(),
         computer,
     }
 }

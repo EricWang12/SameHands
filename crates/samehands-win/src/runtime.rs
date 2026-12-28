@@ -656,11 +656,37 @@ pub fn new_ring() -> (rtrb::Producer<InjOp>, rtrb::Consumer<InjOp>) {
 // Injector (T2)
 // ------------------------------------------------------------------------------------------------
 
+/// A key as the ledger knows it: (vk, scan, extended).
+type Slot = (u16, u16, bool);
+
+#[derive(Clone, Copy)]
+struct LedgerStep {
+    down: bool,
+    slot: Slot,
+    /// Its place in the batch.
+    at: usize,
+}
+
+/// While a secure desktop is in front (a UAC prompt, the lock screen), Windows takes no input from us. A key
+/// whose release was in the part of a batch that did not go out is still down in the apps: it is owed.
+fn settle(owed: &mut Vec<Slot>, steps: &[LedgerStep], sent: usize) {
+    for s in steps {
+        if s.at < sent || !s.down {
+            owed.retain(|o| *o != s.slot);
+        }
+        if s.at >= sent && !s.down {
+            owed.push(s.slot);
+        }
+    }
+}
+
 struct Injector {
     shared: Arc<Shared>,
     batch: Vec<INPUT>,
-    /// (ledger action, vk, scan, ext) applied around the SendInput of the batch.
-    ledger: Vec<(bool, u16, u16, bool)>,
+    /// What the batch does to the ledger, around its SendInput.
+    ledger: Vec<LedgerStep>,
+    /// Keys that go up as soon as Windows takes input again.
+    owed: Vec<Slot>,
     last_seq: Option<u32>,
     scan_cache: std::collections::HashMap<(usize, u8), (u16, bool)>,
 }
@@ -710,8 +736,8 @@ impl Injector {
             f |= KEYEVENTF_KEYUP;
         }
         let extra = self.marker(0, seq);
+        self.ledger.push(LedgerStep { down: !up, slot: (vk, scan, ext), at: self.batch.len() });
         self.batch.push(kb_input(vk, scan, f, extra));
-        self.ledger.push((!up, vk, scan, ext));
         self.last_seq = Some(seq);
     }
 
@@ -722,28 +748,41 @@ impl Injector {
             }
             return;
         }
+        self.pay_owed();
         if let Some(g) = &self.shared.guardian {
-            for (down, vk, scan, ext) in &self.ledger {
-                if *down {
-                    g.add(*vk, *scan, *ext);
-                }
+            for LedgerStep { slot: (vk, scan, ext), .. } in self.ledger.iter().filter(|s| s.down) {
+                g.add(*vk, *scan, *ext);
             }
         }
         // SAFETY: a valid array of INPUT structures of the declared size.
-        unsafe {
+        let sent = unsafe {
             SendInput(self.batch.len() as u32, self.batch.as_ptr(), std::mem::size_of::<INPUT>() as i32)
-        };
+        } as usize;
         if let Some(g) = &self.shared.guardian {
-            for (down, vk, scan, ext) in &self.ledger {
-                if !*down {
-                    g.remove(*vk, *scan, *ext);
-                }
+            for LedgerStep { slot: (vk, scan, ext), .. } in
+                self.ledger.iter().filter(|s| !s.down && s.at < sent)
+            {
+                g.remove(*vk, *scan, *ext);
             }
         }
+        settle(&mut self.owed, &self.ledger, sent);
         self.batch.clear();
         self.ledger.clear();
         if let Some(s) = self.last_seq.take() {
             self.publish(s);
+        }
+    }
+
+    /// Try again to let go of what is owed. Until Windows takes input, this changes nothing.
+    fn pay_owed(&mut self) {
+        let mask = self.shared.mask_vk.load(Ordering::Relaxed) as u16;
+        if self.owed.is_empty() || !recovery_release(&self.owed, mask) {
+            return;
+        }
+        for (vk, scan, ext) in self.owed.drain(..) {
+            if let Some(g) = &self.shared.guardian {
+                g.remove(vk, scan, ext);
+            }
         }
     }
 
@@ -817,6 +856,7 @@ pub fn spawn_injector(
                 shared: sh,
                 batch: Vec::with_capacity(256),
                 ledger: Vec::with_capacity(256),
+                owed: Vec::new(),
                 last_seq: None,
                 scan_cache: std::collections::HashMap::new(),
             };
@@ -873,6 +913,7 @@ pub fn spawn_injector(
                     break;
                 }
                 if !did {
+                    inj.pay_owed();
                     std::thread::park_timeout(std::time::Duration::from_millis(100));
                 }
             }
@@ -893,8 +934,9 @@ pub fn inject_tap_noseq(shared: &Shared, k: Key) {
     unsafe { SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
 }
 
-/// Supervisor recovery: key-ups for every ledger slot (nonce 0, RECOVERY), a mask before Alt/Win.
-pub fn recovery_release(entries: &[(u16, u16, bool)], mask_vk: u16) {
+/// Key-ups for these ledger slots (nonce 0, RECOVERY), a mask before Alt/Win: for the supervisor when the
+/// worker is gone, and for what the injector owes. False when Windows did not take all of them.
+pub fn recovery_release(entries: &[(u16, u16, bool)], mask_vk: u16) -> bool {
     let mut inputs = Vec::new();
     let extra = Marker { flags: mflags::RECOVERY, nonce: 0, seq: 0 }.encode();
     let mut masked = false;
@@ -911,10 +953,13 @@ pub fn recovery_release(entries: &[(u16, u16, bool)], mask_vk: u16) {
         }
         inputs.push(kb_input(*vk, *scan, f, extra));
     }
-    if !inputs.is_empty() {
-        // SAFETY: a valid array of INPUT structures.
-        unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    if inputs.is_empty() {
+        return true;
     }
+    // SAFETY: a valid array of INPUT structures.
+    let sent =
+        unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
 }
 
 #[cfg(test)]
@@ -922,6 +967,30 @@ mod tests {
     use super::*;
     use samehands_config::compile::{AdvisoryFacts, HostFacts, compile};
     use samehands_config::{FileKind, SourceFile, with_builtins};
+
+    #[test]
+    fn a_release_that_windows_did_not_take_is_owed_until_the_key_moves_again() {
+        const ALT: Slot = (0xA4, 0x38, false);
+        const TAB: Slot = (0x09, 0x0F, false);
+        let step = |down, slot, at| LedgerStep { down, slot, at };
+        let mut owed = Vec::new();
+        // ⌘Tab: Alt and Tab go down, Tab goes up.
+        settle(&mut owed, &[step(true, ALT, 0), step(true, TAB, 1), step(false, TAB, 2)], 3);
+        assert!(owed.is_empty());
+        // A UAC prompt is in front: the release of Alt does not go out, also not the second time.
+        settle(&mut owed, &[step(false, ALT, 0)], 0);
+        settle(&mut owed, &[step(false, ALT, 0)], 0);
+        assert_eq!(owed, [ALT]);
+        // A press that does not go out changes nothing about it.
+        settle(&mut owed, &[step(true, ALT, 0)], 0);
+        assert_eq!(owed, [ALT]);
+        // Down again for a new shortcut, then up: nothing is owed any more.
+        settle(&mut owed, &[step(true, ALT, 0), step(false, ALT, 1)], 2);
+        assert!(owed.is_empty());
+        // Only the first part of a batch went out.
+        settle(&mut owed, &[step(false, TAB, 0), step(false, ALT, 2)], 1);
+        assert_eq!(owed, [ALT]);
+    }
 
     /// The config on a PC with these settings, after the Restart they need.
     fn config(text: &str) -> Arc<EngineConfig> {

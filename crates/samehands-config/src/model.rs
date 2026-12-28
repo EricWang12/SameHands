@@ -423,6 +423,15 @@ impl KeyboardPart {
     }
 }
 
+/// `[device."1a2b:3c4d"]`: one keyboard, where `[keyboard.<id>]` is a kind of keyboard.
+#[derive(Clone, Debug)]
+pub struct DevicePart {
+    /// As the system names it; the same in another port and after a restart.
+    pub id: String,
+    pub enabled: Option<bool>,
+    pub origin: Origin,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct SettingsPart {
     pub keys_position: Option<bool>,
@@ -487,6 +496,7 @@ pub struct FileModel {
     pub engine: PerOs<EnginePart>,
     pub safety: SafetyPart,
     pub keyboards: Vec<KeyboardPart>,
+    pub devices: Vec<DevicePart>,
     pub bindings: Vec<BindEntry>,
     pub groups: Vec<GroupPart>,
     pub apps: Vec<AppPart>,
@@ -528,6 +538,7 @@ impl FileModel {
             engine: PerOs::default(),
             safety: SafetyPart::default(),
             keyboards: Vec::new(),
+            devices: Vec::new(),
             bindings: Vec::new(),
             groups: Vec::new(),
             apps: Vec::new(),

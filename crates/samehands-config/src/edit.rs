@@ -85,6 +85,8 @@ pub enum Op {
     Groups { app: String, join: Vec<String>, leave: Vec<String> },
     /// Use an app's shipped rules, or treat it like an app nobody described.
     EnableApp { id: String, on: bool },
+    /// Work on a keyboard, or leave it alone. The name is for whoever reads the file.
+    Device { id: String, name: String, on: bool },
 }
 
 /// Why the text was left alone.
@@ -197,6 +199,7 @@ impl Editor<'_> {
             Op::AddApp { id, name, is } => self.add_app(id, name, is),
             Op::Groups { app, join, leave } => self.groups(app, join, leave),
             Op::EnableApp { id, on } => self.enable_app(id, *on),
+            Op::Device { id, name, on } => self.device(id, name, *on),
         }
     }
 
@@ -528,6 +531,48 @@ impl Editor<'_> {
             t.set_implicit(true);
         }
         self.prune(path)
+    }
+
+    fn device(&mut self, id: &str, name: &str, on: bool) -> Result<(), EditError> {
+        let devices = ["device".to_string()];
+        // The user may have written it in capitals, or twice; the last one counts.
+        let mut spelled: Vec<String> = match self.table(&devices, false)? {
+            Some(t) => t.iter().map(|(k, _)| k.to_string()).collect(),
+            None => Vec::new(),
+        };
+        spelled.retain(|k| k.eq_ignore_ascii_case(id));
+        if on {
+            return spelled.iter().try_for_each(|key| self.device_on(&devices, key));
+        }
+        let (key, new) = match spelled.pop() {
+            Some(key) => (key, false),
+            None => (id.to_string(), true),
+        };
+        let path = [devices[0].clone(), key];
+        if new {
+            self.put_value(&path, "name", name.into())?;
+        }
+        self.put_value(&path, "enabled", false.into())
+    }
+
+    fn device_on(&mut self, devices: &[String; 1], key: &str) -> Result<(), EditError> {
+        let path = [devices[0].clone(), key.to_string()];
+        let Some(t) = self.table(&path, false)? else { return Ok(()) };
+        if t.remove("enabled").is_none() || t.iter().any(|(k, _)| k != "name") {
+            return Ok(());
+        }
+        // Nothing but its name is left, and that was only there to say which one it is.
+        let noted = |i: &Item| i.as_table().is_some_and(|t| !raw(t.decor().prefix()).trim().is_empty());
+        if self.table(devices, false)?.and_then(|t| t.get(key)).is_some_and(noted) {
+            return Ok(());
+        }
+        self.take_key(devices, key)?;
+        // The line above it, if there was nothing else in it.
+        let Some(t) = self.table(&[], false)? else { return Ok(()) };
+        if t.get(&devices[0]).and_then(Item::as_table).is_some_and(|t| t.is_empty() && t.is_implicit()) {
+            t.remove(&devices[0]);
+        }
+        Ok(())
     }
 
     /// Insert a row at the end of its table.

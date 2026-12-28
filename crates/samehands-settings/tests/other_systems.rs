@@ -8,6 +8,7 @@ use samehands_config::terminals::Front;
 use samehands_core::config::KeyboardProfile;
 use samehands_core::{Key, Os};
 use samehands_host::configio::ConfigRoot;
+use samehands_host::keyboards::FoundKeyboard;
 use samehands_host::record::{Recorded, Recorder};
 use samehands_host::switch::{Power, Wanted};
 use samehands_settings::app::{App, Page};
@@ -102,6 +103,7 @@ impl Window {
             working: power == Power::On,
             rival: matches!(power, Power::Steps { rival: true, .. }),
             apple_keyboard: Some("USB"),
+            keyboards: Vec::new(),
             computer: Computer { name, note: "Detected, supported" },
         };
         let root = ConfigRoot { path: dir.clone(), chosen_by: "test", overlay: None };
@@ -431,4 +433,79 @@ fn terminals_on_linux_are_whole_windows() {
     assert!(w.sees("Rio, ⌘C presses Ctrl+Insert"));
     let file = w.file();
     assert!(file.contains("linux") && file.contains("class") && file.contains("\"rio\""), "{file}");
+}
+
+const HEADING: &str = "Use Same Hands on";
+
+fn found(id: &str, name: &str, count: usize) -> FoundKeyboard {
+    FoundKeyboard { id: id.into(), name: name.into(), count }
+}
+
+/// The Setup page on Linux with these keyboards connected.
+fn with_keyboards(found: &[FoundKeyboard], file: Option<&str>) -> Window {
+    let file = file.unwrap_or(builtin::starter(Os::Linux));
+    let mut w = Window::open(Os::Linux, Power::On, Page::Setup, Some(file));
+    w.h.state_mut().host.now.keyboards = found.to_vec();
+    w.settle();
+    w
+}
+
+fn left_out(w: &Window) -> Vec<String> {
+    library(&w.file(), Os::Linux).left_out
+}
+
+/// Someone with a laptop and a keyboard on the desk can keep one of them as it is.
+#[test]
+fn with_several_keyboards_each_can_be_left_out() {
+    let (laptop, desk) = (found("1234:0001", "Built-in keyboard", 1), found("1234:0002", "Desk keyboard", 1));
+    let mut w = with_keyboards(&[laptop.clone(), desk.clone()], None);
+    assert!(w.sees(HEADING), "{:?}", w.texts());
+    assert_eq!(left_out(&w), [""; 0]);
+    w.click("Built-in keyboard");
+    assert_eq!(left_out(&w), [laptop.id]);
+    assert!(w.file().contains("name = \"Built-in keyboard\""), "{}", w.file());
+    // To use it on none there is the switch at the top.
+    assert!(w.h.get_by_label("Desk keyboard").accesskit_node().is_disabled());
+    w.click("Built-in keyboard");
+    assert_eq!(left_out(&w), [""; 0]);
+}
+
+/// No question without two answers.
+#[test]
+fn with_one_keyboard_there_is_nothing_to_choose() {
+    let laptop = found("1234:0001", "Built-in keyboard", 1);
+    for few in [vec![], vec![laptop.clone()], vec![found("1234:0001", "Desk keyboard", 2)]] {
+        assert!(!with_keyboards(&few, None).sees(HEADING), "{few:?}");
+    }
+    // But whoever has only the one that was left out must be able to use it again.
+    let file = "version = 1\n[device.\"1234:0001\"]\nenabled = false\n";
+    let mut w = with_keyboards(&[laptop], Some(file));
+    assert!(w.sees(HEADING), "{:?}", w.texts());
+    w.click("Built-in keyboard");
+    assert!(left_out(&w).is_empty() && !w.sees(HEADING), "{}", w.file());
+}
+
+/// Two of one model cannot be told apart, and the window says so.
+#[test]
+fn keyboards_of_one_model_go_together() {
+    let (laptop, desk) = (found("1234:0001", "Built-in keyboard", 1), found("1234:0002", "Desk keyboard", 2));
+    let note = "Two of the same model are on or off together.";
+    let w = with_keyboards(&[laptop.clone(), desk], None);
+    assert!(w.sees("Desk keyboard (2)") && w.sees(note), "{:?}", w.texts());
+    assert!(!with_keyboards(&[laptop, found("1234:0002", "Desk keyboard", 1)], None).sees(note));
+}
+
+/// A choice without an effect is not shown: where the system cannot tell keyboards apart, and where
+/// Same Hands has nothing to do.
+#[test]
+fn no_choice_of_keyboards_without_an_effect() {
+    for os in [Os::Linux, Os::Macos] {
+        assert!(!Window::open(os, Power::On, Page::Setup, None).sees(HEADING), "{os:?}");
+    }
+    let mut w = with_keyboards(
+        &[found("1234:0001", "Built-in keyboard", 1), found("1234:0002", "Desk keyboard", 1)],
+        None,
+    );
+    w.becomes(Power::NotNeeded);
+    assert!(!w.sees(HEADING), "{:?}", w.texts());
 }

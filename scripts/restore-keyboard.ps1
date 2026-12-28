@@ -32,6 +32,10 @@ param(
     [switch]$Relaunched
 )
 
+# First of all: only the modules that came with PowerShell. The user's own folder for modules comes before
+# them, and any program of the user could put a "New-Object" there that then runs as administrator.
+$env:PSModulePath = "$PSHOME\Modules"
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 # Native (reg.exe, schtasks.exe) non-zero exits are handled via $LASTEXITCODE, not as terminating
@@ -44,6 +48,24 @@ if ([string]::IsNullOrEmpty($LocalAppData)) { $LocalAppData = $env:LOCALAPPDATA 
 
 $KeyLayout = 'HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layout'
 $MapValue = 'Scancode Map'
+
+# Where Windows keeps its programs and %ProgramData%, from Windows and its registry: the user's programs can
+# change the variables with these names, also for a process that runs as administrator.
+$System32 = [Environment]::SystemDirectory
+
+function Get-ProgramDataFolder {
+    $named = $null
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList')
+    if ($null -ne $key) {
+        $named = [string]$key.GetValue('ProgramData', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $key.Dispose()
+    }
+    $drive = $System32.Substring(0, 2)
+    $folder = $named -replace '^%SystemDrive%', $drive
+    if ($folder -match '^[A-Za-z]:\\[^%]+$') { return $folder }
+    return "$drive\ProgramData"
+}
+$ProgramData = Get-ProgramDataFolder
 
 function Test-Admin {
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -77,7 +99,7 @@ if (-not (Test-Admin)) {
 }
 
 # --- Logging ---------------------------------------------------------------------------------
-$logDir = Join-Path $env:ProgramData 'samehands'
+$logDir = Join-Path $ProgramData 'samehands'
 if (-not (Test-Path -LiteralPath $logDir)) {
     try { New-Item -ItemType Directory -Path $logDir -Force | Out-Null } catch { }
 }
@@ -103,6 +125,7 @@ function Add-Problem {
 # on stderr, so success is judged by the exit code alone, with Continue in effect for the call.
 function Invoke-Native {
     param([string]$FilePath, [string[]]$Arguments)
+    $FilePath = Join-Path $System32 $FilePath
     $saved = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -285,8 +308,8 @@ try {
 
 # --- 4. Restore the Scancode Map -------------------------------------------------------------
 # Order: the backup .reg (exact original) first, then the journal's original hex, then leave it be.
-$backupReg = Join-Path $env:ProgramData 'samehands\machine\scancode-map-original.reg'
-$journal = Join-Path $env:ProgramData 'samehands\machine\journal.json'
+$backupReg = Join-Path $ProgramData 'samehands\machine\scancode-map-original.reg'
+$journal = Join-Path $ProgramData 'samehands\machine\journal.json'
 $mapResult = 'none'   # one of: restored, none, manual, failed
 
 function Restore-FromJournal {

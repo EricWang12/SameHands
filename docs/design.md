@@ -48,7 +48,7 @@
 ### 1.2 Non-goals
 
 - **Wrapping an existing engine** (keymapper, kanata, Kinto, Toshy). The research recommended wrapping keymapper; the user chose an own engine in Rust (D1).
-- **Kernel or filter drivers.** Consequences accepted: Fn and the Apple media keys stay invisible on Windows without a vendor driver (K28 is exploratory, nothing is promised), and per-device rules are impossible (hooks cannot attribute an event to a device).
+- **Kernel or filter drivers.** Consequences accepted: Fn and the Apple media keys stay invisible on Windows without a vendor driver (K28 is exploratory, nothing is promised), and on Windows there are no rules per keyboard: the hook has to answer before Windows says which keyboard a key came from. Raw Input names it about a millisecond later, and never for a key that a hook took, so holding the key back until then does not help either.
 - **Translating on the secure desktop** (UAC prompt, Ctrl+Alt+Del screen, lock and login screens). No hook runs there; the below-hook map makes Left Cmd act as Ctrl there, nothing more.
 - **A GUI in M1.** M1 is TOML + CLI + tray; the settings app arrives in M2.
 - **A macOS runtime before M5.** An Apple keyboard on a Mac is already Mac-style; M1 only stores macOS data (`impl.macos`, `match.macos`, `on.macos`) so nothing migrates later.
@@ -561,7 +561,9 @@ T5 publishes `Arc<EngineConfig { generation, below_hook, keyboard, keymap, resol
 
 *Hard release:* emit `Up` for every key the OS sees down (synthetic **and** native; modifiers last; one Mask before the first injected Alt, Win or bare Shift up), end any session or script, clear roles and latched keys, mark every physically held key stale so its physical up is swallowed. A stale key still held re-announces itself by autorepeat.
 
-**Supervisor slot ledger (GuardianBlock).** A 4 KiB anonymous mapping created by the supervisor and passed by handle list only: `{ magic "SAMEHANDS", version, worker_pid, heartbeat_ms, state, held: [AtomicU64; 32] }`, each slot `{ vk, scan, flags (EXTENDEDKEY), gen }`. **Synthetic keys only:** T2 writes a slot *before* `SendInput(down)` and clears it *after* `SendInput(up)`; `LedgerClear` from T1 clears restored keys whose up passed natively. Natively passed keys are never mirrored (releasing them after a crash would release keys the user still holds). On abnormal worker exit, or 10 waits of 1 s in a row without a new heartbeat (minidump first, then kill), the supervisor sends key-ups for every non-empty slot (identical vk/scan/flags + KEYUP, RECOVERY flag, nonce 0), a vkE8 Mask before any Alt/Win up, retrying every 500 ms for 30 s while the secure desktop is up; then restarts the worker with backoff 1/5/30 s; after **3 crashes in 120 s** it stays stopped, shows a TaskDialog ("keyboard is back to normal") and exits 0 so the task's RestartOnFailure does not relaunch. If the supervisor dies, the worker shuts down cleanly. No kill-on-job-close (a hard kill would skip the release).
+**Supervisor slot ledger (GuardianBlock).** A 4 KiB anonymous mapping created by the supervisor and passed to the worker as an inherited handle: `{ magic "SAMEHANDS", version, worker_pid, heartbeat_ms, state, held: [AtomicU64; 32] }`, each slot `{ vk, scan, flags (EXTENDEDKEY), gen }`. **Synthetic keys only:** T2 writes a slot *before* `SendInput(down)` and clears it *after* `SendInput(up)`; `LedgerClear` from T1 clears restored keys whose up passed natively. Natively passed keys are never mirrored (releasing them after a crash would release keys the user still holds). On abnormal worker exit, or 10 waits of 1 s in a row without a new heartbeat (minidump first, then kill), the supervisor sends key-ups for every non-empty slot (identical vk/scan/flags + KEYUP, RECOVERY flag, nonce 0), a vkE8 Mask before any Alt/Win up, and once more after 500 ms; then restarts the worker with backoff 1/5/30 s; after **3 crashes in 120 s** it stays stopped, shows a message box ("keyboard is back to normal") and exits 0 so the task's RestartOnFailure does not relaunch. If the supervisor dies, the worker shuts down cleanly. No kill-on-job-close (a hard kill would skip the release).
+
+**Releases that Windows refuses.** While the secure desktop is in front (a UAC prompt, the lock screen), `SendInput` takes nothing. T2 looks at how many events went out; a key whose up did not stays in the ledger and is **owed**: T2 sends its up again every time it wakes, until Windows takes it or the key moves again.
 
 ### 4.17 Coexistence with other input tools
 
@@ -647,20 +649,24 @@ Task Scheduler: \samehands\samehandsd   (logon trigger, user SID, InteractiveTok
 samehands.exe                                                    CLI (Medium, offline; admin commands self-elevate)
 ```
 
-- The supervisor creates the GuardianBlock and passes it plus a SYNCHRONIZE handle to itself through `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` only, then waits on `[worker, shutdown event]`.
+- The supervisor creates the GuardianBlock, an unnamed mapping, and passes it to the worker as an inherited handle, then waits on `[worker, shutdown event]`. (Planned: `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, so that nothing else can be inherited by accident.)
 - **The settings window from the tray.** A left click, Enter or "Open Same Hands" brings `samehands-settings.exe` to the front or starts it. The worker is elevated and the window must not be: it is created with Explorer as its parent process (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`), so it gets the user's normal rights. This is the only program the worker starts.
-- **No IPC in M1.** Pause, resume, reset and quit are tray items; reload is automatic. The only cross-process signal is a **shutdown event** in the supervisor's private namespace, set by the elevated `install`/`uninstall` child (a kernel event, no protocol, no data).
+- **No IPC in M1.** Pause, resume, reset and quit are tray items; reload is automatic. The only cross-process signal is a named **shutdown event** of the user's session, set by the elevated `install`/`uninstall` child (a kernel event, no protocol, no data).
 - **M2 adds** the named pipe (SDDL `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12018b;;;<LogonSID>)S:(ML;;NW;;;ME)`: clients cannot create server instances; `FILE_FLAG_FIRST_PIPE_INSTANCE`, `PIPE_REJECT_REMOTE_CLIENTS`; clients verify the server image), `record`, live CLI commands and `samehands-settings.exe` (Medium, egui).
 
 ### 5.2 Single instance
 
-Mutex `supervisor` inside a private namespace whose boundary carries the user SID and the daemon's integrity label (`namespace.rs`), so a Medium process cannot pre-create it to block or spoof the elevated daemon. A second launch exits 0 (no IPC in M1, so it shows nothing). K6 confirms a Medium process cannot squat it.
+A named mutex of the user's session (`Local\samehandsd-supervisor-<user>`). A second launch exits 0 (no IPC in M1, so it shows nothing). A program of the same user could create the name first and so keep Same Hands from starting; it gains nothing else by it. Planned: a private namespace whose boundary carries the user SID and the daemon's integrity label, which closes that too.
 
 ### 5.3 Logon task and install path
 
-Registered through the Task Scheduler COM API (`ITaskFolder::RegisterTask`, `TASK_LOGON_INTERACTIVE_TOKEN`) from generated, golden-tested XML: logon trigger for the user SID, `InteractiveToken`, `HighestAvailable`, `IgnoreNew`, no battery stop, `ExecutionTimeLimit PT0S` (default would kill it after 72 h), `Priority 4` (`NORMAL_PRIORITY_CLASS`), `RestartOnFailure` (PT1M, 3), action `"C:\Program Files\samehands\samehandsd.exe" --autostart`. One UAC prompt at install, none at logon.
+Registered with Windows' own `schtasks.exe` from generated, tested XML: logon trigger for the user SID, `InteractiveToken`, `HighestAvailable`, `IgnoreNew`, no battery stop, `ExecutionTimeLimit PT0S` (default would kill it after 72 h), `Priority 4` (`NORMAL_PRIORITY_CLASS`), `RestartOnFailure` (PT1M, 3), action `"C:\Program Files\samehands\samehandsd.exe" --autostart`. One UAC prompt at install, none at logon.
 
-**A Highest task pointing at a user-writable binary is a silent UAC bypass.** `install` copies to `C:\Program Files\samehands\` and runs `AccessCheck` with the user's **filtered** token against the exe and every parent directory; it refuses if anything is user-writable (dev builds need an explicit flag with a red warning). PowerToys' own task on the reference PC points into `%LOCALAPPDATA%`, the weakness we avoid.
+**A Highest task pointing at a user-writable binary is a silent UAC bypass.** `install` always copies to `C:\Program Files\samehands\` and registers only that path. The folder comes from the registry of the machine, never from `%ProgramFiles%`: a variable of that name in the user's environment also reaches the elevated process. (Planned: an `AccessCheck` with the user's filtered token against the exe and its parent folders, for a Program Files that somebody opened up.) PowerToys' own task on the reference PC points into `%LOCALAPPDATA%`, the weakness we avoid.
+
+**The account.** The elevated child learns the SID of the account that asked (`--elevated-for`). With a standard account it is an administrator who types a password, and the child runs as that administrator: the task would start Same Hands for the wrong person. `install` and `turn-on` then refuse before they change anything.
+
+**What the child says** goes into `%ProgramData%\samehands\last-command.txt`, which only administrators can write, under a number that the parent gave it. The parent never names a file: another program could turn that name into any file on the computer.
 
 ### 5.4 File locations (D12)
 
@@ -668,20 +674,20 @@ Registered through the Task Scheduler COM API (`ITaskFolder::RegisterTask`, `TAS
 |---|---|---|---|
 | `C:\Program Files\samehands\` | elevated CLI (`install`) | `samehandsd.exe`, `samehands.exe`, licences, notices | admin-only write |
 | `%ProgramData%\samehands\` | elevated CLI | root | owner Administrators; **protected** DACL: SYSTEM + Administrators full, user read; ownership taken if pre-created (ProgramData lets users create subfolders) |
-| `%ProgramData%\samehands\machine\journal.json` | elevated CLI (`install`, `scancode-map`) | closed-enum `SystemChange` journal: `ScancodeMap { original, applied, applied_at, loaded }`, `WerLocalDumps { existed }` (M4 adds `PowerToysKbm`; M3's `LockPolicy` lives in the worker's own `%ProgramData%\samehands\<SID>\journal.json`, §4.7.6) | admin write, user read |
-| `%ProgramData%\samehands\<SID>\logs\` | worker | daily JSON-lines logs, 7 kept, redacted | admin write, user read |
-| `%ProgramData%\samehands\<SID>\state.json` | worker | run state, map-state cache, demotions per boot | admin write, user read |
-| `%ProgramData%\samehands\<SID>\last-good\` | worker | copies of the last applied config files + compiled hash | SYSTEM + Administrators only |
-| `%ProgramData%\samehands\<SID>\dumps\` | WER (`LocalDumps\samehandsd.exe`, DumpType 1, DumpCount 5) | minidumps; never bundled | SYSTEM + Administrators only |
+| `%ProgramData%\samehands\machine\journal.json` | elevated CLI (`install`, `scancode-map`) | closed-enum `SystemChange` journal: `ScancodeMap { original, applied, applied_at, loaded }` (M4 adds `PowerToysKbm`; M3's `LockPolicy` lives in the worker's own `%ProgramData%\samehands\<SID>\journal.json`, §4.7.6) | admin write, user read |
+| `%ProgramData%\samehands\last-command.txt` | elevated CLI | what the last command that ran as administrator said, for the process that asked | admin write, user read |
+| `%ProgramData%\samehands\<user>\logs\` | worker | daily logs, 7 kept, redacted | admin write, read by that user only |
+| `%ProgramData%\samehands\<user>\state.json` | worker | run state, map-state cache, demotions per boot | the same |
+| `%ProgramData%\samehands\<user>\last-good\` | worker | copies of the last applied config files | the same |
 | `%APPDATA%\samehands\` (config root) | the user; `setup` writes a starter `samehands.toml` if absent | `samehands.toml`, `machines/<name>.toml` | user |
 | `%LOCALAPPDATA%\samehands\machine.toml` | CLI (Medium) | `machine_id`, `overlay`, `config_root` | user |
 | `%LOCALAPPDATA%\samehands\setup-journal.toml` | CLI (Medium) | original HKCU values changed by `setup` (input-language hotkeys), for undo | user |
 
-**The write rule.** The elevated worker writes **only** under `%ProgramData%\samehands\<SID>\`. Anything in user folders is written only by Medium processes. Config root lookup: `--config <dir>` > `SAMEHANDS_CONFIG_DIR` > `config_root` in `machine.toml` > `%APPDATA%\samehands\`. The keyboard and shortcut-profile selection lives in the shared files (`samehands.toml` or `machines/<name>.toml`), never in local state. Paths come from environment variables inside `samehands-win` (no `dirs`/`etcetera`). M2 adds `local/resolved/`, `history/`, `trust.toml`; M5 adds `machines/<name>.host.toml` (all written by Medium processes).
+**The write rule.** The elevated worker writes **only** under `%ProgramData%\samehands\<SID>\`. Anything in user folders is written only by Medium processes. Config root lookup: `--config <dir>` > `SAMEHANDS_CONFIG_DIR` > `config_root` in `machine.toml` > `%APPDATA%\samehands\`. The keyboard and shortcut-profile selection lives in the shared files (`samehands.toml` or `machines/<name>.toml`), never in local state. The user's own folders come from environment variables inside `samehands-win` (no `dirs`/`etcetera`); `%ProgramData%` and Program Files, which elevated processes trust, come from the registry of the machine. M2 adds `local/resolved/`, `history/`, `trust.toml`; M5 adds `machines/<name>.host.toml` (all written by Medium processes).
 
 ### 5.5 Hardened config reads (M1)
 
-The High worker reads user files under rules that keep a junction or symlink from turning it into a disclosure tool: each file (and `machines\`) is first opened with `FILE_FLAG_OPEN_REPARSE_POINT`; a **name-surrogate** reparse tag (symlink, junction, mount point, WSL symlink), more than one hard link, an owner other than the user or Administrators, or a size over 1 MiB is refused (SH2008). Non-surrogate tags are accepted, notably OneDrive's cloud-file tags (`(tag & ~0xF000) == 0x9000001A`) and WOF/dedup; such a file is read through a second normal open (so the cloud filter can hydrate it) whose file id must match. Fix-its: point `config_root` or `SAMEHANDS_CONFIG_DIR` at the real directory instead of symlinking files; keep a OneDrive config folder "Always keep on this device" (K6). Diagnostics shown anywhere carry file name, line, column and our own message, never file text. Reads impersonating a Medium token are M3.
+The High worker reads user files under rules that keep a junction or symlink from turning it into a disclosure tool: each file (and `machines\`) is first opened with `FILE_FLAG_OPEN_REPARSE_POINT`; a **name-surrogate** reparse tag (symlink, junction, mount point, WSL symlink), more than one hard link, or a size over 1 MiB is refused (SH2008). Non-surrogate tags are accepted, notably OneDrive's cloud-file tags (`(tag & ~0xF000) == 0x9000001A`) and WOF/dedup; such a file is read through a second normal open (so the cloud filter can hydrate it). (Planned: the owner must be the user or Administrators, and the file id of the second open must match.) Fix-its: point `config_root` or `SAMEHANDS_CONFIG_DIR` at the real directory instead of symlinking files; keep a OneDrive config folder "Always keep on this device" (K6). Diagnostics shown anywhere carry file name, line, column and our own message, never file text. Reads impersonating a Medium token are M3.
 
 ### 5.6 Run states (D36)
 
@@ -693,7 +699,7 @@ The High worker reads user files under rules that keep a junction or symlink fro
 
 ### 5.7 Notices (D26)
 
-Elevated processes cannot show toasts. Non-blocking notices (degraded action, unmapped-chord bursts, restart needed, demotion) are `NIF_INFO` balloons on the daemon's tray icon, rate-limited by `[settings] degraded_notice = "once" | "always" | "never"`; blocking prompts (crash loop) use `TaskDialogIndirect`. K6 checks balloons from a High process. Toasts may come from the Medium settings app (M2).
+Elevated processes cannot show toasts. Non-blocking notices (degraded action, unmapped-chord bursts, restart needed, demotion) are `NIF_INFO` balloons on the daemon's tray icon, rate-limited by `[settings] degraded_notice = "once" | "always" | "never"`; blocking prompts (crash loop) use a message box. K6 checks balloons from a High process. Toasts may come from the Medium settings app (M2).
 
 ---
 
@@ -833,7 +839,7 @@ Self-elevating commands re-launch with `ShellExecuteExW("runas")`; the Medium pa
 
 ### 7.3 Install, autostart and uninstall
 
-`samehands install` (elevated): stop a running daemon (shutdown event), copy binaries to Program Files (AccessCheck, §5.3) together with `restore-keyboard.cmd` and `restore-keyboard.ps1` (embedded in `samehands.exe`, so they work after the binaries are gone or broken; install ends by naming `restore-keyboard.cmd`), create or re-own `%ProgramData%\samehands\` with the protected DACL, set WER LocalDumps for `samehandsd.exe` (journaled as `WerLocalDumps { existed }`), register the logon task, start it. `uninstall` reverses each journal entry. A portable run (`samehandsd --foreground`, elevated or degraded non-elevated) exists for development only. MSI and winget are M4 (§9.5).
+`samehands install` (elevated): stop a running daemon (shutdown event), copy binaries to Program Files (§5.3) together with `restore-keyboard.cmd` and `restore-keyboard.ps1` (embedded in `samehands.exe`, so they work after the binaries are gone or broken; install ends by naming `restore-keyboard.cmd`), create or re-own `%ProgramData%\samehands\` with the protected DACL, register the logon task, start it. If the switch in the app wrote the keyboard map just before and the installation fails, it takes the map back. `uninstall` puts back the map and the input-language hotkeys and removes the task, the Start menu entry and the programs; `samehands.exe` itself, which is running, goes with the restart. A portable run (`samehandsd --foreground`, elevated or degraded non-elevated) exists for development only. MSI and winget are M4 (§9.5).
 
 ### 7.4 Setup (M1) and doctor (M4) checks
 
@@ -892,14 +898,15 @@ If Same Hands is gone and the keyboard misbehaves: Left Cmd acting as Ctrl is th
 
 ### 8.4 Security rules for an elevated input process
 
-- Binaries only in admin-writable locations; refuse to register the task otherwise (§5.3).
-- The worker writes only under `%ProgramData%\samehands\<SID>\` (protected DACL, ownership taken if pre-created); user folders are written by Medium processes (§5.4).
-- Config is untrusted input: hardened reads (§5.5), per-entry spanned parsing in safe Rust, 1 MiB cap, fuzzed in CI; diagnostics never echo file text.
-- No config-driven execution in M1 (no launch/open/run); from M2 every launch goes through Explorer (unelevated) and needs per-machine trust.
-- Named objects in a private namespace; the GuardianBlock is an unnamed mapping passed by handle list; children inherit only listed handles.
+- Binaries only in Program Files, and the task starts only those (§5.3).
+- Elevated processes take no folder from the environment, run Windows' own tools by their full path, and load only the PowerShell modules that came with it.
+- The worker writes only under `%ProgramData%\samehands\<user>\` (protected DACL, ownership taken if pre-created); user folders are written by Medium processes (§5.4).
+- Config is untrusted input: hardened reads (§5.5), per-entry spanned parsing in safe Rust, 1 MiB cap, property-tested; diagnostics never echo file text.
+- No config-driven execution in M1 (no launch/open/run). A shortcut can type text and press keys, though, also into an elevated window, so a settings file from somebody else deserves the care of a script. From M2 every launch goes through Explorer (unelevated) and needs per-machine trust.
+- The GuardianBlock is an unnamed mapping that only the worker gets.
 - `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first; no plugins, no DLLs from user paths.
 - Closed-enum journal entries only, so a tampered journal can only toggle known settings.
-- WER LocalDumps instead of a custom crash reporter; dumps stay local and are never bundled.
+- No crash reporter and no dumps of our own.
 - From M2 the IPC rule: never give a client keystrokes it could not capture itself (viewer and recorder redact or refuse for windows above the client's integrity level).
 
 ### 8.5 Privacy

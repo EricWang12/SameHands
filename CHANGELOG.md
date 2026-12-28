@@ -17,6 +17,7 @@ The first version.
 **Ubuntu 24.04 and newer**
 
 - The same app and the same shortcuts in Ubuntu's own desktop, GNOME. Tested in virtual machines so far. [How to install it](https://github.com/EricWang12/SameHands/blob/main/docs/linux.md)
+- With several keyboards connected, you choose which ones to use Same Hands on.
 
 **Mac**
 

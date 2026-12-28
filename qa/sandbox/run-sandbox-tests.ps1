@@ -271,6 +271,7 @@ function Get-StageMap {
         'bin\samehandsd.exe'            = 'target\release\samehandsd.exe'
         'bin\samehandsd-e2e.exe'        = 'target\e2e\release\samehandsd.exe'
         'bin\samehands-e2e.exe'         = 'target\e2e\release\samehands-e2e.exe'
+        'app\samehands-settings.exe'    = 'target\release\samehands-settings.exe'
         'scripts\restore-keyboard.ps1' = 'scripts\restore-keyboard.ps1'
         'scripts\restore-keyboard.cmd' = 'scripts\restore-keyboard.cmd'
         'expected\starter.toml'        = 'crates\samehands-cli\src\starter.toml'
@@ -469,7 +470,7 @@ $wsbPath = Join-Path $ResultsDir 'samehands-sandbox.wsb'
 if ($DryRun) {
     Write-Step 'Dry run: nothing is built, staged or started'
     Write-Host 'would build (from the repository root):'
-    Write-Host '  cargo build --release -p samehands-cli -p samehands-daemon'
+    Write-Host '  cargo build --release -p samehands-cli -p samehands-daemon -p samehands-settings'
     Write-Host '  cargo build --release -p samehands-daemon --features e2e --target-dir target/e2e'
     Write-Host '  cargo build --release -p samehands-e2e --target-dir target/e2e'
     Write-Host ('would stage into ' + $StageDir + ':')
@@ -485,7 +486,7 @@ if (-not $SkipBuild) {
     Write-Step 'Building (cargo, pinned toolchain)'
     Push-Location -LiteralPath $RepoRoot
     try {
-        Invoke-Cargo @('build', '--release', '-p', 'samehands-cli', '-p', 'samehands-daemon')
+        Invoke-Cargo @('build', '--release', '-p', 'samehands-cli', '-p', 'samehands-daemon', '-p', 'samehands-settings')
         Invoke-Cargo @('build', '--release', '-p', 'samehands-daemon', '--features', 'e2e', '--target-dir', 'target/e2e')
         Invoke-Cargo @('build', '--release', '-p', 'samehands-e2e', '--target-dir', 'target/e2e')
     } catch {

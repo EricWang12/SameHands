@@ -139,7 +139,14 @@ mod tests {
 
     fn snapshot(power: Power) -> Snapshot {
         let computer = Computer { name: String::new(), note: "" };
-        Snapshot { power, working: false, rival: false, apple_keyboard: None, computer }
+        Snapshot {
+            power,
+            working: false,
+            rival: false,
+            apple_keyboard: None,
+            keyboards: Vec::new(),
+            computer,
+        }
     }
 
     /// The window learns of a change at once, not at the next look.

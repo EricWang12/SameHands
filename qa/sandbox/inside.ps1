@@ -15,6 +15,7 @@
       C11-C14  install, stop, start, stop
       E01      end-to-end driver, all suites (its checks are folded in as E2E-nnn)
       U01      uninstall back to the baseline
+      U02      turn-on with planted variables, the settings app too; the installed copy removes itself
       F01      a foreign map: merged, kept in the backup .reg, restored by uninstall
       F02      scancode-map remove refuses a foreign map without a journal unless --force
       R01-R02  restore-keyboard.ps1 -NonInteractive, then uninstall
@@ -1092,7 +1093,7 @@ try {
                 Assert-Check $c ('staged copy intact: ' + $rel) ($have -eq $want) $detail
             }
         }
-        foreach ($required in @('bin\samehands.exe', 'bin\samehandsd.exe', 'bin\samehandsd-e2e.exe', 'bin\samehands-e2e.exe', 'scripts\restore-keyboard.ps1', 'scripts\restore-keyboard.cmd')) {
+        foreach ($required in @('bin\samehands.exe', 'bin\samehandsd.exe', 'bin\samehandsd-e2e.exe', 'bin\samehands-e2e.exe', 'app\samehands-settings.exe', 'scripts\restore-keyboard.ps1', 'scripts\restore-keyboard.cmd')) {
             Assert-Check $c ('present: ' + $required) (Test-Path -LiteralPath (Join-Path $WorkDir $required)) ''
         }
     }
@@ -1378,6 +1379,49 @@ try {
         Assert-Check $c 'no Same Hands process running' ($procs.Count -eq 0) (Format-ProcessList $procs)
         Assert-RegistryAtBaseline $c
         Assert-Check $c 'the configuration in %APPDATA%\samehands was kept' (Test-Path -LiteralPath $script:UserConfig) $script:UserConfig
+    }
+
+    Confirm-Baseline 'U02'
+    Invoke-Check -Id 'U02' -Name 'turn-on as the app does it, with planted variables; then the installed samehands.exe removes itself' -Body {
+        param($c)
+        # As the download is: the programs in one folder, the settings app with them.
+        $download = Join-Path $WorkDir 'download'
+        $null = New-Item -ItemType Directory -Path $download -Force
+        foreach ($f in @('bin\samehands.exe', 'bin\samehandsd.exe', 'app\samehands-settings.exe')) { Copy-Item -LiteralPath (Join-Path $WorkDir $f) -Destination $download -Force }
+        $planted = Join-Path $WorkDir 'planted'
+        $variables = @{}
+        foreach ($v in @('ProgramFiles', 'ProgramW6432', 'ProgramData', 'ALLUSERSPROFILE', 'SystemDrive', 'USERNAME')) { $variables[$v] = $planted }
+        $r = Invoke-Tool -FilePath (Join-Path $download 'samehands.exe') -ArgumentList @('turn-on') -Label 'turn-on-planted' -TimeoutSeconds 180 -Environment $variables
+        Add-ToolEvidence $c $r 25
+        Assert-ExitZero $c $r 'turn-on exit code 0'
+        Assert-Check $c 'nothing went where the variables point' (-not (Test-Path -LiteralPath $planted)) $planted
+        foreach ($name in @('samehands.exe', 'samehandsd.exe', 'samehands-settings.exe')) {
+            Assert-Check $c ('installed ' + $name) (Test-Path -LiteralPath (Join-Path $script:InstallDir $name)) $script:InstallDir
+        }
+        Assert-MapBytes $c $script:DefaultMapHex 'the default map'
+        Assert-DaemonRunning $c 10
+        $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Same Hands.lnk'
+        $target = '(no link)'
+        if (Test-Path -LiteralPath $link) { $target = [string](New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath }
+        Assert-Check $c 'the Start menu opens the installed settings app' ($target -eq (Join-Path $script:InstallDir 'samehands-settings.exe')) $target
+        $state = Join-Path $script:ProgramDataDir $env:USERNAME
+        $who = '(missing)'
+        if (Test-Path -LiteralPath $state) { $who = (((Get-Acl -LiteralPath $state).Access | ForEach-Object { [string]$_.IdentityReference }) | Sort-Object -Unique) -join ', ' }
+        Assert-Check $c 'other accounts cannot read the logs and settings of this one' ($who -ne '(missing)' -and $who -notmatch '(?i)BUILTIN\\Users|Everyone|Authenticated') $who
+
+        $u = Invoke-Tool -FilePath (Join-Path $script:InstallDir 'samehands.exe') -ArgumentList @('uninstall') -Label 'uninstall-itself' -TimeoutSeconds 180
+        Add-ToolEvidence $c $u 20
+        Assert-ExitZero $c $u 'uninstall exit code 0'
+        $left = @(Get-ChildItem -LiteralPath $script:InstallDir -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+        Assert-Check $c 'only the program that ran the command is left, under another name' (($left -join ', ') -eq 'samehands.old.exe') ($left -join ', ')
+        $manager = Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction SilentlyContinue
+        $pending = (@(Get-PropertyValue $manager 'PendingFileRenameOperations' @()) -join ' ')
+        Assert-Check $c 'Windows deletes that file and the folder at the restart' ($pending.Contains($script:InstallDir + '\samehands.old.exe') -and $pending.TrimEnd().EndsWith($script:InstallDir)) $pending
+        Assert-Check $c 'the Start menu entry is gone' (-not (Test-Path -LiteralPath $link)) $link
+        Assert-Check $c 'task removed' (-not (Test-TaskRegistered)) $script:TaskName
+        Assert-RegistryAtBaseline $c
+        # What the restart does, for the checks that follow.
+        if (($left -join ', ') -eq 'samehands.old.exe') { Remove-Item -LiteralPath $script:InstallDir -Recurse -Force }
     }
 
     Confirm-Baseline 'F01'

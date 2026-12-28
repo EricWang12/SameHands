@@ -14,8 +14,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows,
     GetClassNameW, GetForegroundWindow, IsIconic, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW,
-    PostMessageW, RegisterClassW, SC_CLOSE, SW_RESTORE, SetForegroundWindow, ShowWindow, ShowWindowAsync,
-    TranslateMessage, WM_SYSCOMMAND, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    PostMessageW, RegisterClassW, SC_CLOSE, SC_KEYMENU, SW_RESTORE, SetForegroundWindow, ShowWindow,
+    ShowWindowAsync, TranslateMessage, WM_SYSCOMMAND, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_sys::core::BOOL;
 
@@ -73,7 +73,12 @@ unsafe extern "system" fn wnd_proc(
     wparam: usize,
     lparam: isize,
 ) -> windows_sys::Win32::Foundation::LRESULT {
-    // SAFETY: default processing for every message; we keep no per-window state.
+    // Alt alone opens the window's menu, and Windows then waits in there for the next key. This thread is
+    // the one that would press it.
+    if msg == WM_SYSCOMMAND && (wparam as u32 & 0xFFF0) == SC_KEYMENU {
+        return 0;
+    }
+    // SAFETY: default processing for every other message; we keep no per-window state.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 

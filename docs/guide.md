@@ -74,7 +74,7 @@ Logs are in `%ProgramData%\samehands\<you>\logs`. They never contain what you ty
 ## Turn it off or remove it
 
 - **Off:** flip the switch in the app and restart. The keyboard is as it was before; your shortcuts are kept.
-- **Remove:** run this, then restart. Your settings file stays. `--purge` also deletes the logs.
+- **Remove:** run this, then restart, which also deletes the last file. Your settings stay. `--purge` also deletes the logs.
 
 ```powershell
 & "$env:ProgramFiles\samehands\samehands.exe" uninstall
@@ -82,8 +82,9 @@ Logs are in `%ProgramData%\samehands\<you>\logs`. They never contain what you ty
 
 ## Known limits
 
-- Same Hands runs on Windows 11, 64-bit Intel or AMD. Installing needs an administrator.
-- The keyboard map applies to every keyboard on the PC, so choose the one you type on. With "Mac keyboard" chosen, the left Windows key of a Windows keyboard becomes ⌘. If you use both kinds, that works for both, and so does "Windows keyboard" with the Windows layout.
+- Same Hands runs on Windows 11, 64-bit Intel or AMD. Your account must be an administrator: with a standard account, installing stops and changes nothing.
+- It is for one account on a PC. The keyboard map applies to all of them, but the shortcuts only work for the account that installed it last.
+- Your choices count for every keyboard on the PC, because Windows says too late which one a key comes from. If you use a Mac and a Windows keyboard, "Mac keyboard" works for both: the left Windows key is ⌘ too. So does "Windows keyboard" with the Windows layout. Only on Ubuntu can you leave a keyboard out.
 - With Windows shortcuts there are no shortcuts of your own yet, and terminals have nothing to set. Your Mac shortcuts and your list of terminals are kept for when you go back.
 - Virtual machines: VirtualBox uses Right Ctrl as its own key, so ⌘Q or ⌘R can act on the machine. Choose another Host key there.
 - Remote desktops get your keys unchanged, with ⌘ as Ctrl.

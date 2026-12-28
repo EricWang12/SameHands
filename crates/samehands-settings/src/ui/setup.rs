@@ -14,6 +14,8 @@ use eframe::egui::{
 use samehands_config::edit::{Layout, Op, Sides};
 use samehands_config::shortcuts::Library;
 use samehands_core::{Convention, Key, Os};
+use samehands_host::keyboards::FoundKeyboard;
+use samehands_host::switch::Power;
 
 const GAP: f32 = 10.0;
 const OWN_MIX: &str = "Your settings file has a mix of its own. Either choice replaces it.";
@@ -207,6 +209,10 @@ impl<H: Host> App<H> {
             if let Some(i) = row(ui, "Your keyboard", &choices) {
                 op = Some(Op::Keyboard(options[i].0.id().into()));
             }
+            // Where there is nothing to do, it does nothing on every keyboard.
+            if let Some(s) = pc.as_ref().filter(|s| s.power != Power::NotNeeded) {
+                op = which_keyboards(ui, &s.keyboards, &lib.left_out).or(op.take());
+            }
 
             let options = [(Convention::Mac, "Mac shortcuts"), (Convention::Win, "Windows shortcuts")];
             let paint = options.map(|(h, _)| move |pen: &Pen| pen.shortcuts(h));
@@ -274,6 +280,35 @@ impl<H: Host> App<H> {
             self.save(ui.ctx(), &[op], "Saved.");
         }
     }
+}
+
+/// The keyboards to work on. Only a detail of the choice above it, so it is small, and it is there only if
+/// there is something to choose: with several keyboards, or if the only one is left out.
+fn which_keyboards(ui: &mut Ui, found: &[FoundKeyboard], left_out: &[String]) -> Option<Op> {
+    let is_on = |k: &FoundKeyboard| !left_out.iter().any(|id| id.eq_ignore_ascii_case(&k.id));
+    let on = found.iter().filter(|k| is_on(k)).count();
+    if found.len() < 2 && on == found.len() {
+        return None;
+    }
+    let mut op = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(14.0, 2.0);
+        small(ui, "Use Same Hands on");
+        for k in found {
+            let mut yes = is_on(k);
+            let name = if k.count > 1 { format!("{} ({})", k.name, k.count) } else { k.name.clone() };
+            let name = egui::RichText::new(name).small();
+            let r = ui.add_enabled(!yes || on > 1, egui::Checkbox::new(&mut yes, name));
+            if r.on_disabled_hover_text("To use it on none, turn Same Hands off.").changed() {
+                op = Some(Op::Device { id: k.id.clone(), name: k.name.clone(), on: yes });
+            }
+        }
+    });
+    if found.iter().any(|k| k.count > 1) {
+        small(ui, "Two of the same model are on or off together.");
+    }
+    ui.add_space(4.0);
+    op
 }
 
 /// Where ⌘ is on a Windows keyboard, or the Windows key on a Mac keyboard.
