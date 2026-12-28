@@ -112,7 +112,8 @@ class Machine:
         old = self.shell("global.get_window_actors().map(a => a.meta_window.get_id())")
         self.ask(window=name)
         front = f"(w => w?.get_wm_class()?.toLowerCase() === '{name.lower()}' && !{old}.includes(w.get_id()))"
-        until(lambda: self.shell(f"{front}(global.display.focus_window)"), f"the new window {name} is in front")
+        # It takes long while the machine has something else to do.
+        until(lambda: self.shell(f"{front}(global.display.focus_window)"), f"the new window {name} is in front", 15)
         time.sleep(0.15)
         self.ask(keys=True)
 
@@ -147,8 +148,10 @@ class Machine:
         until(lambda: self.ask(press=name), f"there is a button {name}")
 
     def close(self):
+        """No window is left, also none of a program that the keys have opened."""
         self.ask(close=True)
         self.run("sh", "-c", "pkill -x samehands-setti; true")
+        self.shell("global.display.list_all_windows().filter(w => !w.skip_taskbar).forEach(w => w.kill()); null")
         until(lambda: self.shell("global.get_window_actors().filter(a => !a.meta_window.skip_taskbar).length") == 0,
               "no windows are left")
 
@@ -260,6 +263,8 @@ def check_a_held_command(m):
 def check_repeat(m):
     """A held key repeats, also in a shortcut."""
     m.window("org.gnome.TextEditor")
+    # GNOME 46 has little time for keys while it opens a window, with and without Same Hands.
+    time.sleep(1)
     for keys, want in ((["b"], "b"), (["opt", "left"], "Ctrl+Left")):
         for k in keys:
             m.key(k, True)
@@ -482,10 +487,10 @@ def check_caps_lock(m):
               f"the light is {light}")
 
 
-def nothing_is_down(m):
+def nothing_is_down(m, after=""):
     stuck = {k: v for k, v in held(m).items() if v}
     if stuck:
-        raise Failed(f"keys are down: {stuck}")
+        raise Failed(f"keys are down{after}: {stuck}")
 
 
 def clean(m):
@@ -547,18 +552,22 @@ def check_any_keys(m):
         for k in down:
             m.key(k, False)
         time.sleep(0.3)
-        try:
-            nothing_is_down(m)
-            m.tap("escape")
-            m.tap("escape")
-            m.shell("Main.overview.hide(); global.workspace_manager.get_workspace_by_index(0).activate(0); null")
-            # They may have opened a window of the system.
-            m.run("sh", "-c", "pkill -x nautilus; true")
-            m.close()
-            clean(m)
-            table(m, [("x", "x"), ("cmd+c", "Ctrl+c")])
-        except Failed as e:
-            raise Failed(f"with {seed}: {e}")
+        for again in (True, True, False):
+            nothing_is_down(m, f" after {seed}")
+            try:
+                m.tap("escape")
+                m.tap("escape")
+                m.shell("Main.overview.hide(); global.workspace_manager.get_workspace_by_index(0).activate(0); null")
+                m.close()
+                clean(m)
+                table(m, [("x", "x"), ("cmd+c", "Ctrl+c")])
+                break
+            except Failed as e:
+                # They may have started a program, which comes to the front when it is ready.
+                if not again or m.front()[0] == "org.gnome.TextEditor":
+                    raise Failed(f"with {seed}: {e}")
+                print(f"        once more: {m.front()[0] or 'nothing'} is in front", flush=True)
+                time.sleep(3)
 
 
 TOLD = "Main.messageTray.getSources().flatMap(s => s.notifications).map(n => n.title)"
@@ -745,6 +754,10 @@ def check_chosen_keyboards(m):
     def asks():
         return any(t.startswith(heading) for t in m.ask(texts=True))
 
+    def typed():
+        """The keys that are down on the keyboard of Same Hands."""
+        return next(v for k, v in held(m).items() if k.startswith("Same Hands keyboard"))
+
     def plug(name, **where):
         def add():
             # One that was pulled out keeps its name for a moment.
@@ -782,11 +795,13 @@ def check_chosen_keyboards(m):
         # What is down on it at that moment comes up.
         use(usb)
         m.key("cmd", True)
+        m.key("left", True)
+        until(typed, "⌘← is down on our keyboard")
         m.press(usb)
-        use(ps2)
-        until(lambda: m.arrives("a") == "a", "⌘ is up")
-        use(usb)
+        until(lambda: not typed(), "it is up")
+        m.key("left", False)
         m.key("cmd", False)
+        keys(ps2, ours)
         keys(usb, itself)
 
         # It is known in another port too.

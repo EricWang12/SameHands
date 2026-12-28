@@ -470,6 +470,86 @@ fn with_several_keyboards_each_can_be_left_out() {
     assert_eq!(left_out(&w), [""; 0]);
 }
 
+/// Without a mouse: the message about a change comes and goes, and the focus stays where it is.
+#[test]
+fn the_focus_stays_after_a_change() {
+    let laptop = "Built-in keyboard";
+    let mut w =
+        with_keyboards(&[found("1234:0001", laptop, 1), found("1234:0002", "Desk keyboard", 1)], None);
+    w.h.get_by_label(laptop).focus();
+    w.settle();
+    for off in [true, false, true] {
+        w.h.key_press(eframe::egui::Key::Space);
+        w.settle();
+        assert_eq!(!left_out(&w).is_empty(), off);
+        assert!(w.h.get_by_label(laptop).accesskit_node().is_focused(), "{off}");
+    }
+    let message = "Dismiss";
+    assert!(w.sees(message), "{:?}", w.texts());
+    w.h.run_steps(60);
+    assert!(!w.sees(message) && w.h.get_by_label(laptop).accesskit_node().is_focused());
+}
+
+/// What was just chosen is still there for the keyboard and a screen reader. Choosing it again does nothing.
+#[test]
+fn a_chosen_card_keeps_the_focus() {
+    let mut w = Window::open(Os::Linux, Power::On, Page::Setup, Some(builtin::starter(Os::Linux)));
+    for card in ["Windows keyboard", "Windows shortcuts", "Mac shortcuts"] {
+        w.h.get_by_label(card).focus();
+        w.settle();
+        w.h.key_press(eframe::egui::Key::Space);
+        w.settle();
+        let node = w.h.get_by_label(card);
+        assert!(node.accesskit_node().is_focused(), "{card}");
+        assert_eq!(node.accesskit_node().toggled(), Some(true.into()), "{card}");
+        w.click("Dismiss");
+        let file = w.file();
+        w.click(card);
+        assert!(w.file() == file && !w.sees("Dismiss"), "{card}: {:?}", w.texts());
+    }
+}
+
+/// Someone changes something and then types: what they type arrives, also when the message goes meanwhile.
+#[test]
+fn typing_goes_on_when_a_message_goes() {
+    for field in ["Search shortcuts", "Search what it does"] {
+        let mut w = with_keyboards(
+            &[found("1234:0001", "Built-in keyboard", 1), found("1234:0002", "Desk keyboard", 1)],
+            None,
+        );
+        w.h.state_mut().host.keys = vec![Key::MetaLeft, Key::KeyJ];
+        let editor = (field == "Search what it does").then_some("Add a shortcut");
+        for button in ["Built-in keyboard", "Shortcuts"].into_iter().chain(editor) {
+            w.h.get_by_label(button).click_accesskit();
+            w.h.run_steps(2);
+        }
+        w.h.get_by_label(field).focus();
+        w.h.run_steps(2);
+        w.h.event(eframe::egui::Event::Text("co".into()));
+        w.h.run_steps(2);
+        assert!(w.sees("Dismiss"), "{:?}", w.texts());
+        w.h.run_steps(60);
+        assert!(!w.sees("Dismiss"), "{:?}", w.texts());
+        w.h.event(eframe::egui::Event::Text("py".into()));
+        w.settle();
+        assert_eq!(w.h.get_by_label(field).accesskit_node().value().as_deref(), Some("copy"), "{field}");
+    }
+}
+
+/// A click counts also in the moment in which the message about the last one goes.
+#[test]
+fn no_click_is_lost_when_a_message_goes() {
+    let laptop = "Built-in keyboard";
+    let mut w =
+        with_keyboards(&[found("1234:0001", laptop, 1), found("1234:0002", "Desk keyboard", 1)], None);
+    for steps in [1, 2, 31, 32, 33, 34] {
+        let before = left_out(&w);
+        w.h.get_by_label(laptop).click_accesskit();
+        w.h.run_steps(steps);
+        assert_ne!(left_out(&w), before, "after {steps} steps");
+    }
+}
+
 /// No question without two answers.
 #[test]
 fn with_one_keyboard_there_is_nothing_to_choose() {

@@ -38,7 +38,8 @@ impl Choice<'_> {
         let picture = self.size * scale;
         let beside = self.size.x < WIDE;
         let height = picture.y + if beside { 20.0 } else { 69.0 };
-        let sense = if self.absent || self.picked { Sense::hover() } else { Sense::click() };
+        // The one that was just chosen keeps the focus.
+        let sense = if self.absent { Sense::hover() } else { Sense::click() };
         let (rect, r) = ui.allocate_exact_size(vec2(width, height), sense);
         r.widget_info(|| WidgetInfo::selected(Aria::RadioButton, !self.absent, self.picked, self.name));
         ui.ctx().accesskit_node_builder(r.id, |n| n.set_description(self.text));
@@ -74,7 +75,7 @@ fn row(ui: &mut Ui, heading: &str, options: &[Choice]) -> Option<usize> {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
         for (i, o) in options.iter().enumerate() {
-            if o.show(ui, width).clicked() {
+            if o.show(ui, width).clicked() && !o.picked {
                 clicked = Some(i);
             }
         }

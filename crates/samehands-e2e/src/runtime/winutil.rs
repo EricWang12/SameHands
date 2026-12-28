@@ -12,7 +12,9 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT, SendInput,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows,
     GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, MSG, PM_REMOVE,
@@ -158,9 +160,13 @@ pub fn focus(hwnd: HWND) -> bool {
             continue;
         }
         since = None;
-        // SAFETY: plain calls; under the foreground lock they fail without waiting. The window in front has
-        // the right to set another one, so the second try shares its input.
+        // SAFETY: plain calls; under the foreground lock they fail without waiting. Only who has just made
+        // input may choose the window in front: an empty mouse event counts. The window in front has the
+        // right too, so the second try shares its input.
         unsafe {
+            let nothing = MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: 0, time: 0, dwExtraInfo: 0 };
+            let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: nothing } };
+            SendInput(1, &input, size_of::<INPUT>() as i32);
             BringWindowToTop(hwnd);
             if SetForegroundWindow(hwnd) == 0 {
                 let (this, other) =
