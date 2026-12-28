@@ -13,13 +13,13 @@ use rustix::thread::{CapabilitySet, capabilities, set_capabilities};
 use samehands_config::{AdvisoryFacts, FileKind, HostFacts, SourceFile, compile, with_builtins};
 use samehands_core::{Control, EngineConfig, Os};
 use samehands_linux::keyboards::{Keyboard, Plugged};
-use samehands_linux::reader::{self, Cmd, Count, News, Options, Shared};
+use samehands_linux::reader::{self, Cmd, Count, News, Options, Recording, Shared};
 use samehands_linux::sys::{self, BUS_USB, Event, Id, Rights, kind};
 use samehands_linux::translate::Work;
 use samehands_linux::typist::{Told, Typist};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -30,6 +30,7 @@ const LEFT_CTRL: u16 = 29;
 const LEFT_ALT: u16 = 56;
 const LEFT_META: u16 = 125;
 const CAPS_LOCK: u16 = 58;
+const F5: u16 = 63;
 
 /// What the keyboards of the tests are known by. The computer can have others: a virtual one often has one
 /// built in.
@@ -135,6 +136,12 @@ impl Screen {
         std::thread::sleep(Duration::from_millis(80));
         assert_eq!(self.events(), []);
     }
+
+    /// All the keys that arrive in a while.
+    fn all(&self) -> String {
+        std::thread::sleep(Duration::from_millis(80));
+        text(&self.events().into_iter().filter(|e| e.kind == kind::KEY).collect::<Vec<_>>())
+    }
 }
 
 fn text(events: &[Event]) -> String {
@@ -204,6 +211,13 @@ impl Program {
     /// Wait until so many keyboards are ours.
     fn has(&self, n: usize) -> Count {
         self.keyboards(|c| c.taken == n)
+    }
+
+    /// The keys go there from now on.
+    fn record(&self, goes_on: impl Fn() -> bool + Send + 'static) -> Receiver<(u16, bool)> {
+        let (to, recorded) = channel();
+        self.shared.send(Cmd::Record(Recording { to, goes_on: Box::new(goes_on) }));
+        recorded
     }
 
     fn leave_out(&self, ids: &[&str]) {
@@ -301,8 +315,7 @@ fn no_key_is_ours_while_another_console_is_on_the_screen() {
     let program = Program::start("version = 1\n");
     program.take();
     program.has(1);
-    let (to, recorded) = channel();
-    program.shared.send(Cmd::Record(to));
+    let recorded = program.record(|| true);
     desk.tap(A);
     assert_eq!(recorded.recv_timeout(Duration::from_secs(2)), Ok((A, false)));
     assert_eq!(recorded.recv_timeout(Duration::from_secs(2)), Ok((A, true)));
@@ -318,6 +331,63 @@ fn no_key_is_ours_while_another_console_is_on_the_screen() {
     program.has(1);
     desk.tap(A);
     assert_eq!(program.screen.keys(2), "+30 -30");
+}
+
+/// Ctrl and Alt go down here, and come up where we do not see it. After that F5 is F5, and leads to no text
+/// console.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn what_comes_up_elsewhere_is_not_held() {
+    let _alone = alone();
+    let (desk, other) = (Desk::new("desk"), Desk::other("other"));
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(2);
+    let hold = |d: &Desk| {
+        [LEFT_CTRL, LEFT_ALT].iter().for_each(|k| d.key(*k, 1));
+        program.screen.all();
+    };
+    let come_up = |d: &Desk| [LEFT_ALT, LEFT_CTRL].iter().for_each(|k| d.key(*k, 0));
+    let f5 = || {
+        program.screen.all();
+        desk.tap(F5);
+        program.screen.all()
+    };
+    let mut typed = Vec::new();
+
+    hold(&desk);
+    SCREEN.store(2, Ordering::Relaxed);
+    come_up(&desk);
+    program.has(0);
+    SCREEN.store(1, Ordering::Relaxed);
+    program.has(2);
+    typed.push(("on another console", f5()));
+
+    hold(&desk);
+    let recorded = program.record(|| true);
+    program.screen.all();
+    come_up(&desk);
+    for key in [LEFT_ALT, LEFT_CTRL] {
+        assert_eq!(recorded.recv_timeout(Duration::from_secs(2)), Ok((key, true)));
+    }
+    drop(recorded);
+    typed.push(("in a recording", f5()));
+
+    hold(&other);
+    program.leave_out(&[OTHER_ID]);
+    program.has(1);
+    come_up(&other);
+    typed.push(("on a keyboard that is left out", f5()));
+
+    program.leave_out(&[]);
+    program.has(2);
+    hold(&other);
+    drop(other);
+    program.has(1);
+    typed.push(("on a keyboard that is gone", f5()));
+
+    let wrong: Vec<_> = typed.iter().filter(|(_, keys)| keys != "+63 -63").collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// With pauses in it, a macro can go on for longer than its user is at the screen.
@@ -434,10 +504,9 @@ fn keys_that_are_recorded_reach_nobody_else() {
     let program = Program::start("version = 1\n");
     program.take();
     program.has(1);
-    let (to, recorded) = channel();
     desk.key(LEFT_META, 1);
     assert_eq!(program.screen.keys(1), "+97");
-    program.shared.send(Cmd::Record(to));
+    let recorded = program.record(|| true);
     assert_eq!(program.screen.keys(1), "-97", "nothing stays down");
     desk.tap(A);
     let key = || recorded.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -445,6 +514,49 @@ fn keys_that_are_recorded_reach_nobody_else() {
     drop(recorded);
     desk.key(LEFT_META, 0);
     desk.tap(A);
+    assert_eq!(program.screen.keys(2), "+30 -30");
+}
+
+/// The window that records loses its place in front. The next key is for whoever is there now, and not lost.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn the_first_key_after_a_recording_arrives() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n");
+    program.take();
+    program.has(1);
+    let in_front = Arc::new(AtomicBool::new(true));
+    let goes_on = in_front.clone();
+    let recorded = program.record(move || goes_on.load(Ordering::Relaxed));
+    let key = || recorded.recv_timeout(Duration::from_secs(2));
+    desk.tap(A);
+    assert_eq!([key(), key()], [Ok((A, false)), Ok((A, true))]);
+    in_front.store(false, Ordering::Relaxed);
+    desk.tap(C);
+    assert_eq!(program.screen.keys(2), "+46 -46");
+    assert!(key().is_err(), "it was typed for somebody else");
+}
+
+/// It went down for the recording. However often it repeats after that, its shortcut does not run.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_key_that_is_held_since_a_recording_does_nothing() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let program = Program::start("version = 1\n[bind]\nf5 = { seq = [\"linux:a\"] }\n");
+    program.take();
+    program.has(1);
+    let in_front = Arc::new(AtomicBool::new(true));
+    let goes_on = in_front.clone();
+    let recorded = program.record(move || goes_on.load(Ordering::Relaxed));
+    desk.key(F5, 1);
+    assert_eq!(recorded.recv_timeout(Duration::from_secs(2)), Ok((F5, false)));
+    in_front.store(false, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(400));
+    desk.key(F5, 0);
+    assert_eq!(program.screen.all(), "");
+    desk.tap(F5);
     assert_eq!(program.screen.keys(2), "+30 -30");
 }
 
@@ -513,6 +625,61 @@ fn a_held_key_repeats_as_the_desktop_wants() {
     wait_for("the new speed", || (now() == [300, 50]).then_some(()));
     drop(program);
     assert_eq!(now(), before);
+}
+
+/// How fast it repeats is set each time that a keyboard is taken or let go, and the kernel makes events of
+/// that. The key that comes after them, maybe much later, must not get their time.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn a_key_has_the_time_at_which_it_was_typed() {
+    let _alone = alone();
+    let desk = Desk::new("desk");
+    let mut keyboard = Keyboard::open(&desk.path, &Rights::put_away().unwrap(), true).unwrap().unwrap();
+    for _ in 0..6 {
+        assert!(keyboard.take().unwrap());
+        keyboard.set_repeat([200, 40]);
+        keyboard.let_go();
+    }
+    assert!(keyboard.take().unwrap());
+    std::thread::sleep(Duration::from_millis(50));
+    let before = sys::now_us();
+    desk.key(A, 1);
+    let mut events = Vec::new();
+    keyboard.read(&mut events).unwrap();
+    let key = events.iter().find(|e| e.kind == kind::KEY).unwrap();
+    assert!(key.t_us >= before, "{} µs too old", before - key.t_us);
+}
+
+/// The kernel needs some time for each. What is typed meanwhile on one that is still ours reaches nobody.
+#[test]
+#[ignore = "needs /dev/uinput"]
+fn all_keyboards_are_let_go_at_once() {
+    let _alone = alone();
+    let desks: Vec<Desk> = (0..8).map(|i| Desk::other(&format!("desk {i}"))).collect();
+    let originals: Vec<Screen> = desks.iter().map(|d| Screen::of(&d.path)).collect();
+    sys::grab(&originals[0].0, true).unwrap();
+    let start = Instant::now();
+    sys::grab(&originals[0].0, false).unwrap();
+    let one = start.elapsed();
+    let program = Program::start("version = 1\n");
+    let ways: [&dyn Fn(&Program); 2] = [&|p| p.shared.send(Cmd::Take(false)), &|p| p.leave_out(&[OTHER_ID])];
+    for let_go in ways {
+        program.take();
+        program.has(8);
+        let_go(&program);
+        let mut free = [None; 8];
+        let mut free: Vec<Instant> = wait_for("keys that arrive", || {
+            for (i, free) in free.iter_mut().enumerate().filter(|(_, free)| free.is_none()) {
+                desks[i].tap(A);
+                *free = (!originals[i].events().is_empty()).then(Instant::now);
+            }
+            free.into_iter().collect()
+        });
+        free.sort();
+        let between = free[7] - free[0];
+        eprintln!("one takes {one:?}; between the first and the last of eight: {between:?}");
+        assert!(between < one + Duration::from_millis(20));
+    }
 }
 
 #[test]

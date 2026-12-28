@@ -40,25 +40,34 @@ class Skipped(Exception):
 
 
 class Machine:
-    def __init__(self, name):
-        self.name = name
+    """A test machine and the desktop of one user there."""
+
+    def __init__(self, name, user="tester", same=None):
+        self.name, self.user = name, user
         # The keys come from the keyboard of this screen. Without one, they come from the newest that has none.
         self.screen = None
-        s = socket.socket(socket.AF_UNIX)
-        s.connect(f"{VMS}/{name}/qmp.sock")
-        self.qmp = s.makefile("rw")
-        self.qmp.readline()
-        self.hardware("qmp_capabilities")
+        if same:  # QEMU listens to one at a time.
+            self.qmp = same.qmp
+        else:
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(f"{VMS}/{name}/qmp.sock")
+            self.qmp = s.makefile("rw")
+            self.qmp.readline()
+            self.hardware("qmp_capabilities")
         with open(f"{HERE}/agent.py", encoding="utf-8") as f:
             agent = f.read()
-        self.vm("ssh", "cat > /tmp/agent.py", input=agent)
-        self.agent = subprocess.Popen([f"{HERE}/vm.sh", "ssh", name, "python3 -u /tmp/agent.py"],
-                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.vm("ssh", f"cat > /tmp/agent-{user}.py", input=agent)
+        self.agent = subprocess.Popen([f"{HERE}/vm.sh", "ssh", name, f"python3 -u /tmp/agent-{user}.py"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=self.env())
+        self.first = self.programs()
+
+    def env(self):
+        return os.environ | {"SAMEHANDS_USER": self.user}
 
     def vm(self, command, *args, **kw):
         kw = {"input": ""} | kw
         return subprocess.run([f"{HERE}/vm.sh", command, self.name, *args], text=True, check=True,
-                              capture_output=True, **kw).stdout
+                              capture_output=True, env=self.env(), **kw).stdout
 
     def hardware(self, command, **args):
         self.qmp.write(json.dumps({"execute": command, "arguments": args}) + "\n")
@@ -147,9 +156,18 @@ class Machine:
     def press(self, name):
         until(lambda: self.ask(press=name), f"there is a button {name}")
 
+    def programs(self):
+        """What the desktop has started: each program has a scope of its own."""
+        units = self.run("systemctl", "--user", "list-units", "--type=scope", "--plain", "--no-legend")
+        return {line.split()[0] for line in units.splitlines()}
+
     def close(self):
-        """No window is left, also none of a program that the keys have opened."""
+        """No window is left, also none of a program that the keys have opened. The browser needs seconds for its
+        first one, so it is ended even if none is there yet."""
         self.ask(close=True)
+        if opened := self.programs() - self.first:
+            with contextlib.suppress(Failed):  # It has ended by itself.
+                self.run("systemctl", "--user", "kill", "--signal=KILL", *opened)
         self.run("sh", "-c", "pkill -x samehands-setti; true")
         self.shell("global.display.list_all_windows().filter(w => !w.skip_taskbar).forEach(w => w.kill()); null")
         until(lambda: self.shell("global.get_window_actors().filter(a => !a.meta_window.skip_taskbar).length") == 0,
@@ -640,6 +658,45 @@ def check_after_a_crash(m):
     m.shell(CLEAR)
 
 
+def on_the_screen(m):
+    """The desktop is on one of the computer's consoles, and each text console is another. One is on the screen."""
+    return m.run("cat", "/sys/class/tty/tty0/active")
+
+
+def text_console_and_back(m):
+    """Ctrl+Alt+F3 is the way out when nothing else works. The keyboard is not ours there."""
+    desktop, before = on_the_screen(m), status(m)
+    text = lambda: m.run("sudo", "cat", "/dev/vcs3")
+
+    def back():
+        if on_the_screen(m) != desktop:
+            m.tap(f"ctrl+opt+f{desktop[3:]}")
+            until(lambda: on_the_screen(m) == desktop, "the way back to the desktop")
+
+    try:
+        m.tap("ctrl+opt+f3")
+        until(lambda: on_the_screen(m) == "tty3", "Ctrl+Alt+F3 leads to a text console")
+        until(lambda: status(m) == ["inactive", "session"], "the engine knows that")
+        until(lambda: text().endswith("login:"), "it asks who is there", 15)
+        for k in ("a", "b", "c"):
+            m.tap(k)
+        until(lambda: "login: abc" in text(), "one can type there")
+        for _ in range(3):
+            m.tap("backspace")
+    finally:
+        back()
+    until(lambda: status(m) == before, "the engine goes on")
+    # GNOME opens the keyboards again. That takes it up to 1.2 s, with and without Same Hands.
+    marks = lambda: [k for k in m.ask(keys=True, wait=0.3) if k.endswith("+Scroll_Lock")]
+    until(lambda: m.tap(MARK) or marks(), "keys arrive in the window again")
+    m.arrives()
+    # The three keys came up over there. They are not held here: F5 leads to no other console.
+    try:
+        table(m, [("f5", "F5")])
+    finally:
+        back()
+
+
 def check_pause(m):
     """Both Shift keys and Esc, twice, give the keyboard back as it is, and take it again."""
     m.window("org.gnome.TextEditor")
@@ -649,6 +706,7 @@ def check_pause(m):
         until(lambda: status(m)[0] == state, state)
         m.arrives()
         table(m, [("opt+left", left), ("a", "a")])
+        text_console_and_back(m)
 
 
 def open_window(m):
@@ -700,9 +758,41 @@ def check_window(m):
         m.run("sh", "-c", f"rm -rf {SETTINGS}; mv /tmp/kept {SETTINGS}; pkill -x samehands-setti; samehands turn-on")
 
 
+def check_password_box(m):
+    """GNOME asks for a password while the window of Same Hands waits for new keys. The window gets nothing of it:
+    the engine gives keys only to an app in front, and no app is in front then. The box gets all, from the first."""
+    asks = "Main.actionMode === imports.gi.Shell.ActionMode.SYSTEM_MODAL"
+    typed = "global.stage.key_focus?.get_text?.() ?? null"
+    told = lambda: re.findall(r'member=FrontChanged\n +string "(.*)"', m.run("cat", "/tmp/told"))
+    open_window(m)
+    m.press("Shortcuts")
+    m.press("Paste without formatting")
+    m.says("Press new keys")
+    before = m.ask(texts=True)
+    m.press("Press new keys")
+    m.says("Press the keys you want")
+    m.run("sh", "-c", """dbus-monitor "interface='io.github.samehands.Shell',member='FrontChanged'" > /tmp/told 2>&1 &
+        sleep 0.3; systemd-run --user --quiet --collect pkexec true""")
+    try:
+        until(lambda: m.shell(asks) and m.shell(typed) == "", "GNOME asks for a password", 10)
+        until(lambda: told()[-1:] == [""], "no app is in front then")
+        for k in ("a", "shift+b", "1"):
+            m.tap(k)
+        got = until(lambda: (t := m.shell(typed)) and t.endswith("1") and t, "it arrives in the box")
+        if got != "aB1":
+            raise Failed(f"the box got {got}, not aB1")
+        m.tap("escape")
+        until(lambda: not m.shell(asks), "Esc closes the box")
+        until(lambda: told()[-1:] == ["samehands"], "the window is in front again")
+        until(lambda: m.ask(texts=True) == before, "the window has recorded nothing")
+    finally:
+        m.run("sh", "-c", "pkill -x dbus-monitor; sudo pkill -x pkexec; true")
+
+
 def check_keyboards(m):
     """Either keyboard with either shortcuts, chosen in the window, and ⌘ or the Windows key where the user wants
-    it. The keys have the names of a Mac keyboard: on a Windows keyboard, cmd is the Windows key and opt is Alt."""
+    it. The keys have the names of a Mac keyboard: on a Windows keyboard, cmd is the Windows key and opt is Alt.
+    The way to a text console is the same with all of them."""
     works, places = "shortcuts work in your apps.", "Windows shortcuts work, with the keys in their new places."
     right = [("rcmd+k", "Super+k"), ("ropt+k", "Alt+k")]
     itself = [("cmd+k", "Super+k"), ("opt+left", "Alt+Left"), ("ctrl+c", "Ctrl+c"), *right]
@@ -726,6 +816,7 @@ def check_keyboards(m):
             until(lambda: m.arrives(rows[0][0]) == rows[0][1], f"{choice}: {rows[0][0]} is {rows[0][1]}", 3)
             try:
                 table(m, rows)
+                text_console_and_back(m)
             except Failed as e:
                 raise Failed(f"{choice}:\n    {e}")
     finally:
@@ -743,8 +834,18 @@ def check_chosen_keyboards(m):
         m.screen = "screen" if keyboard == usb else None
 
     def keys(keyboard, rows):
+        """From the first key on, also if nobody has typed on it for long."""
         use(keyboard)
-        until(lambda: m.arrives(rows[0][0]) == rows[0][1], f"{keyboard}: {rows[0][0]} is {rows[0][1]}")
+        table(m, rows)
+
+    def soon(keyboard, rows):
+        use(keyboard)
+
+        def changed():
+            # What is pressed at the very moment at which a keyboard changes hands can get lost, also the mark.
+            with contextlib.suppress(Failed):
+                return m.arrives(rows[0][0]) == rows[0][1]
+        until(changed, f"{keyboard}: {rows[0][0]} is {rows[0][1]}")
         table(m, rows)
 
     def restart(between="true"):
@@ -772,7 +873,7 @@ def check_chosen_keyboards(m):
     try:
         restart("rm -f ~/.local/state/samehands/keyboards")
         m.window("org.gnome.TextEditor")
-        keys(usb, ours)
+        soon(usb, ours)
         open_window(m)
         m.press("Setup")
         m.says("Your keyboard")
@@ -784,13 +885,13 @@ def check_chosen_keyboards(m):
         m.says(heading, usb, ps2)
         for off, on in ((ps2, usb), (usb, ps2)):
             m.press(off)
-            keys(off, itself)
+            soon(off, itself)
             keys(on, ours)
             restart()
-            keys(off, itself)
-            keys(on, ours)
+            soon(off, itself)
+            soon(on, ours)
             m.press(off)
-            keys(off, ours)
+            soon(off, ours)
 
         # What is down on it at that moment comes up.
         use(usb)
@@ -801,6 +902,7 @@ def check_chosen_keyboards(m):
         until(lambda: not typed(), "it is up")
         m.key("left", False)
         m.key("cmd", False)
+        m.arrives()  # ⌘← has repeated.
         keys(ps2, ours)
         keys(usb, itself)
 
@@ -809,7 +911,7 @@ def check_chosen_keyboards(m):
         until(lambda: not asks(), "with one keyboard there is nothing to choose")
         plug("chosen", display="screen", port="4")
         m.says(heading, usb, ps2)
-        keys(usb, itself)
+        soon(usb, itself)
 
         # Caps Lock is for all of them.
         for keyboard, letter, light in ((usb, "A", "1"), (ps2, "a", "0")):
@@ -817,6 +919,7 @@ def check_chosen_keyboards(m):
             m.tap("caps_lock")
             until(lambda: m.run("sh", "-c", "cat /sys/class/leds/*::capslock/brightness | sort -u") == light,
                   f"each light is {light}")
+            m.arrives()  # The key itself.
             for each in (ps2, usb):
                 keys(each, [("a", letter)])
 
@@ -824,8 +927,8 @@ def check_chosen_keyboards(m):
         m.says(f"{usb} (2)", "Two of the same model are on or off together.")
         m.hardware("device_del", id="same")
         m.press(usb)
-        for each in (usb, ps2):
-            keys(each, ours)
+        soon(usb, ours)
+        keys(ps2, ours)
     finally:
         m.screen = None
         for name in ("chosen", "same"):
@@ -834,6 +937,120 @@ def check_chosen_keyboards(m):
         plug("kbd0")
         m.run("sh", "-c", f"pkill -x samehands-setti; rm -rf {SETTINGS}; mv /tmp/kept {SETTINGS}")
     time.sleep(1.2)
+
+
+def at_the_screen(m):
+    """Whose desktop is on the screen: a user's, or the login screen."""
+    now = m.run("loginctl", "show-seat", "seat0", "--property=ActiveSession", "--value")
+    return m.run("loginctl", "show-session", now, "--property=Name", "--value")
+
+
+def check_two_people(m):
+    """Two people share the computer, and both are signed in. The keys are for the one at the screen, with that
+    person's shortcuts; the Same Hands of the other one leaves the keyboards alone and hears nothing."""
+    if not m.run("sh", "-c", "id -u second 2>/dev/null; true"):
+        raise Skipped(f"there is no second person: vm.sh second {m.name}")
+    ours = [("cmd+c", "Ctrl+c"), ("opt+left", "Ctrl+Left"), ("a", "a")]
+    itself = [("cmd+k", "Super+k"), ("opt+left", "Alt+Left"), ("a", "a")]
+    away, first = ["inactive", "session"], on_the_screen(m)
+
+    def slowly(text):
+        for k in text:
+            m.tap(k)
+            time.sleep(0.1)
+        m.tap("return")
+
+    def signs_in():
+        # What is typed before the login screen is ready gets lost.
+        m.tap("escape")
+        time.sleep(1)
+        slowly("second")
+        time.sleep(1.5)
+        slowly("second")
+        with contextlib.suppress(Failed):
+            return until(lambda: at_the_screen(m) == "second", "the second person signs in", 8)
+
+    def change(leaves, console, comes):
+        m.tap(f"ctrl+opt+f{console[3:]}")
+        until(lambda: at_the_screen(m) == comes.user, f"{comes.user} is at the screen")
+        leaves.ask(keys=True)  # Ctrl and Alt, from when they were still there.
+
+    def hears_nothing(of):
+        until(lambda: status(of) == away, f"the engine of {of.user} knows that it is not its turn")
+        if keys := [k for k in of.ask(keys=True) if k.startswith("v+")]:
+            raise Failed(f"the window of {of.user} got {keys}")
+
+    # The first person leaves while their window waits for new keys.
+    open_window(m)
+    m.press("Shortcuts")
+    m.press("Paste without formatting")
+    m.says("Press new keys")
+    before = m.ask(texts=True)
+    m.press("Press new keys")
+    m.says("Press the keys you want")
+    other = None
+    try:
+        m.shell("import('resource:///org/gnome/shell/misc/systemActions.js')"
+                ".then(a => a.getDefault().activateSwitchUser()); null")
+        until(lambda: at_the_screen(m).startswith("gdm"), "the login screen comes", 15)
+        hears_nothing(m)
+        until(signs_in, "the second person is in", 60)
+        until(lambda: m.run("sh", "-c", "pgrep -u second -x gjs; true"), "their desktop is ready", 20)
+        second = on_the_screen(m)
+        other = Machine(m.name, "second", m)
+        until(lambda: other.shell("Main.layoutManager._startingUp") is False, "their desktop has started", 20)
+
+        # They have never turned Same Hands on.
+        other.window("org.gnome.TextEditor")
+        table(other, itself)
+        hears_nothing(m)
+        other.run("samehands", "turn-on")
+        until(lambda: status(other) == ["active", ""], "they have turned it on", 10)
+        until(lambda: other.arrives("opt+left") == "Ctrl+Left", "their shortcuts work", 3)
+        table(other, ours)
+        hears_nothing(m)
+
+        # The first one comes back, and the window has recorded nothing of all that.
+        change(other, first, m)
+        m.tap("escape")
+        unlock(m)
+        until(lambda: status(m) == ["active", ""], "their engine goes on")
+        until(lambda: m.ask(texts=True) == before, "the window has recorded nothing")
+        m.window("org.gnome.TextEditor")
+        table(m, ours)
+        hears_nothing(other)
+
+        # Once more in each direction, now with both engines.
+        change(m, second, other)
+        other.window("org.gnome.TextEditor")
+        table(other, ours)
+        hears_nothing(m)
+        other.run("samehands", "turn-off")
+        until(lambda: other.arrives("opt+left") == "Alt+Left", "they have turned it off", 3)
+        table(other, itself)
+        hears_nothing(m)
+        change(other, first, m)
+        m.window("org.gnome.TextEditor")
+        table(m, ours)
+    finally:
+        if other:
+            with contextlib.suppress(Failed):
+                other.run("samehands", "turn-off")
+            other.agent.stdin.close()
+        with contextlib.suppress(Failed):
+            m.run("sudo", "loginctl", "terminate-user", "second")
+        # The login screen comes then, whoever was at the screen. While it starts it hears no keys, and takes the
+        # screen once more.
+        start = home = time.monotonic()
+        while time.monotonic() - home < 4 and time.monotonic() - start < 40:
+            if at_the_screen(m) != m.user:
+                m.tap(f"ctrl+opt+f{first[3:]}")
+                home = time.monotonic()
+            time.sleep(0.5)
+        m.ask(keys=True)
+        if m.shell("Main.sessionMode.isLocked"):
+            m.tap("escape")
+            unlock(m)
 
 
 def check_command_line(m):

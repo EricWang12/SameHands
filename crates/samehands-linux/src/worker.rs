@@ -339,7 +339,6 @@ impl Program {
                     }
                 }
                 self.front = app.unwrap_or_default();
-                self.status.front.store(self.front.pid, Ordering::Release);
                 self.place(true);
             }
             Event::Shell(shell::News::Keyboard(repeat)) => self.shared.send(Cmd::Repeat(repeat)),
@@ -387,6 +386,17 @@ impl Program {
             }
             self.shared.send(Cmd::Ping(now));
         }
+    }
+}
+
+/// What the desktop says is for the loop. Only who is in front counts at once, whatever the loop is waiting
+/// for: keys that are recorded are for that window alone.
+fn hear(status: Arc<Status>, events: Sender<Event>) -> impl FnMut(shell::News) {
+    move |news| {
+        if let shell::News::Front(app) = &news {
+            status.front.store(app.as_ref().map_or(0, |a| a.pid), Ordering::Release);
+        }
+        let _ = events.send(Event::Shell(news));
     }
 }
 
@@ -463,8 +473,8 @@ fn start(options: Options, rights: Rights) -> Result<(), Box<dyn std::error::Err
     let hands = Actions { shell: shell.clone(), login: actions::login(), shared: shared.clone(), work };
     hands.start(called, move |op| drop(tell.send(Event::Op(op))))?;
     watch_settings(root, last_good, reloads, events.clone())?;
-    let tell = events.clone();
-    listen("ku-shell", move || shell::watch(bus::session()?, move |n| drop(tell.send(Event::Shell(n)))))?;
+    let hears = hear(status.clone(), events.clone());
+    listen("ku-shell", move || shell::watch(bus::session()?, hears))?;
     let tell = events.clone();
     let follow = move || login::follow(bus::system, move |n| drop(tell.send(Event::Login(n))));
     std::thread::Builder::new().name("ku-login".into()).spawn(follow)?;
@@ -529,6 +539,20 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(report.first_error, None);
         assert_eq!(report.left_out, BTreeSet::from(["05ac:024f".to_string()]));
+    }
+
+    #[test]
+    fn who_is_in_front_is_known_before_the_loop_gets_to_it() {
+        let (status, (events, inbox)) = (Status::new(), channel());
+        let mut hears = hear(status.clone(), events);
+        let front = || status.front.load(Ordering::Acquire);
+        hears(shell::News::Front(Some(App { pid: 7, ..App::default() })));
+        assert_eq!(front(), 7);
+        hears(shell::News::Keyboard([500, 30]));
+        assert_eq!(front(), 7);
+        hears(shell::News::Front(None));
+        assert_eq!(front(), 0);
+        assert_eq!(inbox.try_iter().count(), 3, "the loop hears it all as well");
     }
 
     #[test]

@@ -2,15 +2,17 @@
 
 For Ubuntu 24.04 to 26.04 with its own desktop, GNOME.
 
-**There is no download yet.** This version still needs more tests; the page says how it works so far.
+This version is new:
+
+- It is tested in virtual machines, not on a real computer yet. Please [tell us](../../../issues) how it goes.
+- Its security is not fully checked yet. If other people have an account on your computer, wait until it is.
 
 ## Install
 
-To try it before it is ready, build the package yourself ([what you need](../CONTRIBUTING.md)):
+You need a 64-bit Intel or AMD PC. Download the `.deb` file from [Releases](../../../releases), then, in the folder it is in:
 
 ```sh
-packaging/linux/build-deb.sh
-sudo apt install ./target/package/samehands_0.1.0_amd64.deb
+sudo apt install ./samehands_*_amd64.deb
 ```
 
 Open **Same Hands**, turn it on, then log out and in once.

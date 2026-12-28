@@ -36,11 +36,17 @@ pub enum Cmd {
     /// user is there, so it wakes no screen.
     LetGo,
     Repeat(Repeat),
-    /// From now on keys (and whether they came up) go there and nowhere else, until nobody listens there.
-    Record(Sender<(u16, bool)>),
+    Record(Recording),
     /// Answer by setting [`Shared::pong`].
     Ping(u64),
     End,
+}
+
+/// From now on keys (and whether they came up) go there and nowhere else, while somebody listens there.
+pub struct Recording {
+    pub to: Sender<(u16, bool)>,
+    /// Asked for each key: the window that they are for can lose its place in front at any time.
+    pub goes_on: Box<dyn Fn() -> bool + Send>,
 }
 
 /// The keyboards, in numbers.
@@ -137,7 +143,7 @@ struct Reader {
     take: bool,
     ready_ms: u64,
     repeat: Option<Repeat>,
-    recording: Option<Sender<(u16, bool)>>,
+    recording: Option<Recording>,
     busy: bool,
     /// Devices that we may not open. A new one is among them until the system has set its rights.
     refused: BTreeSet<PathBuf>,
@@ -271,9 +277,9 @@ impl Reader {
                     self.repeat = Some(r);
                     self.keyboards.iter().for_each(|k| k.set_repeat(r));
                 }
-                Cmd::Record(to) => {
+                Cmd::Record(recording) => {
                     self.everything_up();
-                    self.recording = Some(to);
+                    self.recording = Some(recording);
                 }
                 Cmd::Ping(t) => self.shared.pong.store(t, Ordering::Release),
                 Cmd::End => return false,
@@ -288,7 +294,7 @@ impl Reader {
     }
 
     fn everything_up(&mut self) {
-        self.translator.control(Control::HardRelease, &mut self.work);
+        self.translator.let_go(&mut self.work);
         self.work.push(Work::AllUp);
         self.type_it();
     }
@@ -348,9 +354,8 @@ impl Reader {
     }
 
     /// It is none of our business. This closes it.
-    fn leave(&mut self, mut k: Keyboard) {
+    fn leave(&mut self, k: Keyboard) {
         crate::log_info!("the settings leave out the keyboard {} ({})", k.name, k.path.display());
-        k.let_go();
         self.closed.push((k.path.clone(), k.plugged()));
         self.list_changed = true;
     }
@@ -359,11 +364,12 @@ impl Reader {
     fn leave_out(&mut self, which: BTreeSet<String>) {
         self.left_out = which;
         let is_out = |k: &mut Keyboard| self.left_out.contains(&k.known_as());
-        let now_out: Vec<Keyboard> = self.keyboards.extract_if(.., is_out).collect();
+        let mut now_out: Vec<Keyboard> = self.keyboards.extract_if(.., is_out).collect();
         if now_out.iter().any(Keyboard::is_taken) {
             // What is down on it comes up where we do not see it.
             self.events.clear();
             self.everything_up();
+            keyboards::let_go_of(&mut now_out);
         }
         now_out.into_iter().for_each(|k| self.leave(k));
         let is_back = |(_, k): &mut (PathBuf, Plugged)| !self.left_out.contains(&k.id);
@@ -417,7 +423,7 @@ impl Reader {
             self.recording = None;
             self.events.clear();
             self.everything_up();
-            self.keyboards.iter_mut().for_each(Keyboard::let_go);
+            keyboards::let_go_of(&mut self.keyboards);
             crate::log_info!("let the keyboards go");
         }
     }
@@ -488,9 +494,9 @@ impl Reader {
     }
 
     fn key(&mut self, e: &Event) {
-        if let Some(to) = &self.recording {
-            // A held key is one key. If nobody listens any more, this one is for the app again.
-            if e.value == 2 || to.send((e.code, e.value == 0)).is_ok() {
+        if let Some(r) = &self.recording {
+            // A held key is one key. If nobody listens any more, this one is for the app in front again.
+            if (r.goes_on)() && (e.value == 2 || r.to.send((e.code, e.value == 0)).is_ok()) {
                 return;
             }
             self.recording = None;

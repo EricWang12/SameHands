@@ -3,7 +3,7 @@
 | Read this | to |
 |---|---|
 | [Guide](guide.md) | use Same Hands on Windows: what the keys do, changing shortcuts, troubleshooting, removing it |
-| [Same Hands on Ubuntu](linux.md) | see how it works there; there is no download yet |
+| [Same Hands on Ubuntu](linux.md) | install and use it there |
 | [Every shortcut](profiles/mac-on-windows.md) | see what each Mac shortcut does on Windows, app by app |
 | [The settings file](config-spec.md) | change what the app does not offer |
 | [How it works](design.md) | understand the design and the reasons for it |

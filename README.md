@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icon.svg" width="112" alt="The Same Hands icon: a hand on a keyboard, half orange and half blue"></p>
 <h1 align="center">Same Hands</h1>
-<p align="center"><b>Your shortcuts, on every computer.</b><br>Built for people with more than one OS.<br>Free and open source. Ready for Windows 11; Ubuntu and the Mac come next.</p>
+<p align="center"><b>Your shortcuts, on every computer.</b><br>Built for people with more than one OS.<br>Free and open source. For Windows 11 and Ubuntu; the Mac comes next.</p>
 <p align="center"><a href="#install">Install</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/profiles/mac-on-windows.md">Every shortcut</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 <p align="center"><a href="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml"><img src="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml/badge.svg" alt="Checks"></a> <a href="https://github.com/EricWang12/SameHands/releases/latest"><img src="https://img.shields.io/github/v/release/EricWang12/SameHands" alt="Latest release"></a> <a href="#more"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-blue" alt="License: MIT or Apache 2.0"></a></p>
 
@@ -17,7 +17,7 @@ It is not a key remapper: it brings the whole shortcut experience with you.
 | Computer | Status |
 |---|---|
 | **Windows 11** | Ready: Mac shortcuts on a Mac or a Windows keyboard, and Windows shortcuts on a Mac keyboard |
-| **Ubuntu** | Next: it runs in test machines, and there is [no download yet](docs/linux.md) |
+| **Ubuntu 24.04 to 26.04** | New: the same, in Ubuntu's own desktop (GNOME). Tested in virtual machines, not on a real computer yet |
 | **Mac** | Written, but nobody has run it on a Mac yet: [help to test it](docs/mac.md) |
 
 ## On Windows today
@@ -53,6 +53,8 @@ You need Windows 11 on a 64-bit Intel or AMD PC.
 
 The programs are not signed yet, so Windows may show a warning. Choose **More info**, then **Run anyway**.
 
+On Ubuntu, [install the package](docs/linux.md), then log out and in once. Its security is not fully checked yet: if other people have an account on your computer, wait until it is.
+
 ## Is it safe to try?
 
 - **It is private.** Same Hands never goes online and never records what you type.
@@ -61,7 +63,7 @@ The programs are not signed yet, so Windows may show a warning. Choose **More in
 - **You can get out without typing.** If the keyboard stops working, double-click `restore-keyboard.cmd` with the mouse and restart.
 - **Why it asks for an administrator.** It adds a keyboard map to Windows, and it also has to work in windows that run as administrator. [SECURITY.md](SECURITY.md) lists everything it changes.
 
-This is version 0.1, an early one. It is tested most with a Mac keyboard, Mac shortcuts and the US English layout; Windows keyboards are newer and less tested. The [known limits](docs/guide.md#known-limits) are written down.
+This is an early version. It is tested most with a Mac keyboard, Mac shortcuts and the US English layout; Windows keyboards are newer and less tested. The [known limits](docs/guide.md#known-limits) are written down.
 
 ## More
 

@@ -234,7 +234,9 @@ pub fn repeat(fd: impl AsFd) -> io::Result<Repeat> {
 pub fn set_repeat(fd: impl AsFd, repeat: Repeat) -> io::Result<()> {
     const CODE: Opcode = opcode::write::<Repeat>(b'E', 0x03);
     // SAFETY: the kernel reads two numbers.
-    Ok(unsafe { ioctl(fd, Setter::<CODE, Repeat>::new(repeat)) }?)
+    unsafe { ioctl(&fd, Setter::<CODE, Repeat>::new(repeat)) }?;
+    // The kernel makes events of that and leaves them open: a key that comes later would get their time.
+    write(fd, &[])
 }
 
 #[repr(C)]

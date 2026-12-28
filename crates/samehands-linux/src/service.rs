@@ -6,7 +6,7 @@
 //! front, which would have them anyway, and only until it loses that place.
 
 use crate::bus::{ENGINE, ENGINE_PATH};
-use crate::reader::{Cmd, Shared};
+use crate::reader::{Cmd, Recording, Shared};
 use samehands_host::keyboards::FoundKeyboard;
 use samehands_host::switch::Mode;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -104,10 +104,11 @@ impl Service {
         let end = Arc::new(AtomicBool::new(false));
         self.end_recording(Some(end.clone()));
         let (status, reader) = (self.status.clone(), self.reader.clone());
+        let goes_on = move || !end.load(Ordering::Relaxed) && status.front.load(Ordering::Acquire) == pid;
         let conn = zbus::blocking::Connection::from(conn.clone());
         let started = std::thread::Builder::new()
             .name("ku-record".into())
-            .spawn(move || record(&conn, &caller, pid, &status, &reader, &end));
+            .spawn(move || record(&conn, &caller, &reader, goes_on));
         started.map(drop).map_err(|e| fdo::Error::Failed(e.to_string()))
     }
 
@@ -127,25 +128,22 @@ impl Service {
 fn record(
     conn: &zbus::blocking::Connection,
     caller: &OwnedUniqueName,
-    pid: u32,
-    status: &Status,
     reader: &Shared,
-    end: &AtomicBool,
+    goes_on: impl Fn() -> bool + Clone + Send + 'static,
 ) {
     let name = Some(caller.as_str());
-    let in_front = || status.front.load(Ordering::Acquire) == pid;
     let tell = |key: (u16, bool)| conn.emit_signal(name, ENGINE_PATH, ENGINE, "Key", &key).is_ok();
     let (to, keys) = channel();
-    reader.send(Cmd::Record(to));
+    reader.send(Cmd::Record(Recording { to, goes_on: Box::new(goes_on.clone()) }));
     let bus = zbus::blocking::fdo::DBusProxy::new(conn).ok();
     let is_there = || bus.as_ref().is_some_and(|b| b.name_has_owner(caller.as_ref().into()).unwrap_or(false));
     let (mut last, mut asked) = (Instant::now(), Instant::now());
-    while !end.load(Ordering::Relaxed) && in_front() && last.elapsed() < PATIENCE {
+    while goes_on() && last.elapsed() < PATIENCE {
         match keys.recv_timeout(Duration::from_millis(50)) {
             Ok(key) => {
                 last = Instant::now();
-                // It may have lost its place while it waited for this key.
-                if !in_front() || !tell(key) {
+                // The window may have lost its place since this key was typed.
+                if !goes_on() || !tell(key) {
                     break;
                 }
             }

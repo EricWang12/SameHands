@@ -49,6 +49,9 @@ impl Translator {
     pub fn key(&mut self, e: &Event, context: ContextView, work: &mut Vec<Work>) {
         debug_assert_eq!(e.kind, kind::KEY);
         let (up, repeats) = (e.value == 0, e.value == 2);
+        if (up || repeats) && !self.down.has(e.code) {
+            return; // It went down for somebody else, or was let go since.
+        }
         self.down.set(e.code, !up);
         if let Some(keys) = self.console(e.code).filter(|_| !up) {
             if !repeats {
@@ -88,6 +91,16 @@ impl Translator {
     pub fn control(&mut self, c: Control, work: &mut Vec<Work>) {
         self.engine.on_control(c, &mut self.ops);
         self.take(None, work);
+    }
+
+    /// Every key comes up, and none counts as held any more: on the keyboard it can come up where we do not
+    /// see it.
+    pub fn let_go(&mut self, work: &mut Vec<Work>) {
+        self.control(Control::HardRelease, work);
+        for code in self.down.iter() {
+            let up = Event { t_us: sys::now_us(), ..Event::new(kind::KEY, code, 0) };
+            self.key(&up, ContextView::default(), work);
+        }
     }
 
     /// `native`: the key itself.
@@ -249,5 +262,33 @@ mod tests {
         h.translator.control(Control::HardRelease, &mut work);
         assert_eq!(typed(&work), "-30 -97");
         assert_eq!(h.press("-30 -125"), "", "they are up already");
+    }
+
+    /// Ctrl+Alt+F3 leads away from our desktop, and there the three keys come up.
+    #[test]
+    fn what_comes_up_elsewhere_is_not_held() {
+        let with =
+            |keyboard: &str| hands(&format!("version = 1\n[profile]\nkeyboard = \"{keyboard}\"\n"), "");
+        let mut h = with("pc");
+        h.press("+29 +56 +61");
+        let mut work = Vec::new();
+        h.translator.let_go(&mut work);
+        assert!(!typed(&work).contains('+') && h.translator.is_idle(), "{}", typed(&work));
+        assert_eq!(h.press("+63 -63"), "+63 -63", "F5 alone leads to no text console");
+        // The settings may have changed: then a key is where they put it now.
+        let other = with("apple").translator.engine.config().clone();
+        h.translator.control(Control::SetConfig(other), &mut work);
+        let keys = "+56 +46 -46 -56";
+        assert_eq!(h.press(keys), with("apple").press(keys));
+    }
+
+    /// Such as one that was let go, or that is still down since a recording.
+    #[test]
+    fn a_key_that_is_not_held_does_not_repeat() {
+        let mut h = hands("version = 1\n[bind]\nf5 = { seq = [\"linux:a\"] }\n", "");
+        assert_ne!(h.press("+63"), "");
+        h.translator.let_go(&mut Vec::new());
+        assert_eq!(h.press("*63 *63 -63"), "");
+        assert_ne!(h.press("+63 -63"), "", "until it is pressed again");
     }
 }

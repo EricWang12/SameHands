@@ -29,7 +29,7 @@ On Windows:
 | Logs and a few small files of its own, in `%ProgramData%\samehands` and `%LOCALAPPDATA%\samehands` | `--purge` deletes the logs; you can delete the rest |
 | Windows' hotkeys for switching the input language, only if you run `samehands setup --disable-input-hotkeys` | `samehands setup --undo` |
 
-On Ubuntu, where there is no download yet:
+On Ubuntu:
 
 | Change | Undone by |
 |---|---|
@@ -48,8 +48,9 @@ How to switch it off, remove it, or get the keyboard back without Same Hands is 
 - The settings file cannot start programs by itself. But a shortcut can type text and press keys, in any window, also one that runs as administrator. Treat a settings file from somebody else like a script: read it first.
 - The window you see runs with your normal rights. Only the part that handles the keys, and installing, run as administrator.
 - On Ubuntu only the installation needs an administrator. The engine has your rights and that one group, which it uses only to open keyboards and to make its own. It hands keys to no other program, except to the window while it is in front and records a shortcut.
-- On Ubuntu the engine works only while your own desktop is on the screen. If other accounts are signed in, at the computer or over the network, theirs gets none of your keys and types nothing for you.
-- One limit there: if somebody else was at the same screen before you and is still signed in, their account could keep the keyboard from working until you restart the computer. It could not read what you type.
+- On Ubuntu the engine works only while your own desktop is on the screen. It is built so that other accounts that are signed in, at the computer or over the network, get none of your keys and type nothing for you.
+- One known limit there: if somebody else was at the same screen before you and is still signed in, their account could keep the keyboard from working until you restart the computer.
+- This protection between accounts on Ubuntu is new and not fully checked: nobody has tried to break it on purpose yet. If other people have an account on your computer, wait until somebody has.
 - None of this protects you from malicious software that already runs under your own account.
 
 The details are in [the design](docs/design.md#8-safety-and-privacy) and, for Ubuntu, in [One app, three systems](docs/platforms.md#ubuntu).

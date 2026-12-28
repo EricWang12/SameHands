@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+**Ubuntu 24.04 to 26.04**
+
+- The same app and the same shortcuts, now in Ubuntu's own desktop, GNOME. [How to install it](https://github.com/EricWang12/SameHands/blob/main/docs/linux.md)
+- With several keyboards connected, you choose which ones to use Same Hands on.
+- This version is new. It is tested in virtual machines, not on a real computer yet: [tell us how it goes](https://github.com/EricWang12/SameHands/issues).
+- Its security is not fully checked yet. If other people have an account on your computer, wait until it is.
+
+**Windows 11**
+
+- Nothing new: it is the same as 0.1.0.
+
 ## 0.1.0
 
 The first version.

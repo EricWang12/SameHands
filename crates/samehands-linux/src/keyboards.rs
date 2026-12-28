@@ -254,6 +254,16 @@ impl Keyboard {
     }
 }
 
+/// Let go of all of them at once. The kernel needs some milliseconds for each, and what is typed meanwhile
+/// on one that is still ours reaches nobody.
+pub fn let_go_of(keyboards: &mut [Keyboard]) {
+    std::thread::scope(|s| {
+        for k in keyboards.iter_mut().filter(|k| k.taken) {
+            s.spawn(|| k.let_go());
+        }
+    });
+}
+
 /// The keys that were down before `events`, if `now` are down after them.
 fn state_before(events: &[Event], now: Keys) -> Keys {
     let mut keys = now;

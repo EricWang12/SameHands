@@ -15,6 +15,7 @@ packaging/linux/build-deb.sh
 qa/ubuntu/vm.sh put noble target/package/samehands_*_amd64.deb
 qa/ubuntu/vm.sh ssh noble samehands turn-on
 qa/ubuntu/vm.sh probe noble       # logs out and in, which a new extension needs anyway
+qa/ubuntu/vm.sh second noble      # a second person with an account, for the check `two_people`
 qa/ubuntu/check.py noble          # everything, or: check.py noble apps terminals
 ```
 
@@ -28,3 +29,4 @@ The probe is an extension for the test machine only. It lets the checks ask GNOM
 - Real apps, but for a few. The window that the checks type into calls itself Firefox, VS Code or a terminal, so what is checked is what arrives, not what the app makes of it.
 - Other keyboard layouts than US, other languages, input methods, several screens.
 - A deep sleep on real hardware.
+- Whether the right to read keyboards is safe from someone who wants to misuse it. These checks only do what hands do.

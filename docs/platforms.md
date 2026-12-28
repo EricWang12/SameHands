@@ -76,6 +76,8 @@ Other desktops do not have such an extension; there Same Hands says so instead o
 
 What stays possible: a user can freeze their own engine while it has the keyboards, and only a restart or an administrator takes them back.
 
+The tests cover normal use, with two people signed in at once. Nobody has tried to get around this on purpose yet.
+
 ## Mac
 
 The Mac version is a template: it compiles, and nobody has run it on a Mac yet. [Working on the Mac version](mac.md) says what is there and what to check first.

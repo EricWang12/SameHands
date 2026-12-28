@@ -2699,7 +2699,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "samehands-config",
@@ -2713,7 +2713,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-config"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arrayvec",
  "proptest",
@@ -2725,7 +2725,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arrayvec",
  "proptest",
@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "samehands-linux",
  "samehands-mac",
@@ -2742,7 +2742,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-e2e"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "samehands-config",
@@ -2755,7 +2755,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-host"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "samehands-config",
  "samehands-core",
@@ -2763,7 +2763,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-linux"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ksni",
  "rustix 1.1.6",
@@ -2776,7 +2776,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-mac"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "block2 0.6.2",
  "libc",
@@ -2792,7 +2792,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-settings"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "egui-phosphor",
@@ -2808,7 +2808,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-testkit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "samehands-config",
@@ -2817,7 +2817,7 @@ dependencies = [
 
 [[package]]
 name = "samehands-win"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rtrb",
  "samehands-config",
@@ -4116,7 +4116,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "samehands-config",
  "serde_json",

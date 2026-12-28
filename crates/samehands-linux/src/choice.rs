@@ -70,7 +70,7 @@ mod tests {
 
     impl Folder {
         fn new(name: &str) -> Folder {
-            let dir = std::env::temp_dir().join(format!("samehands-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("samehands-choice-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             Folder(dir)
         }

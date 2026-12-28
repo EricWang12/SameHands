@@ -7,17 +7,19 @@
 #   vm.sh ssh noble [command]   run a command in it, as the user of the desktop
 #   vm.sh put noble x.deb       install a package in it
 #   vm.sh probe noble           let check.py ask its desktop, and log in again
+#   vm.sh second noble          give a second person an account, for the check `two_people`
 #   vm.sh relogin noble         log out and in again
 #   vm.sh stop noble            shut it down
 #
-# The user is "tester", password "tester". The machines can only be reached from this computer.
+# The user is "tester", password "tester"; the second person is "second", password "second". The machines can
+# only be reached from this computer. SAMEHANDS_USER says as whom to run a command.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 command=$1; name=$2; shift 2
 root=${SAMEHANDS_VMS:-$HOME/samehands-vms}; d=$root/$name
 case $name in noble) port=2224;; resolute) port=2226;; *) echo "which release is $name?" >&2; exit 2;; esac
 key=$root/key
-remote=(ssh -q -i "$key" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 tester@127.0.0.1)
+remote=(ssh -q -i "$key" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 "${SAMEHANDS_USER:-tester}@127.0.0.1")
 
 boot() {
     rm -f "$d/qmp.sock"
@@ -102,6 +104,36 @@ relogin() {
     return 1
 }
 
+probe() {
+    tar -C "$here" -cf - probe@samehands.test | "${remote[@]}" '
+        mkdir -p ~/.local/share/gnome-shell/extensions && tar -C ~/.local/share/gnome-shell/extensions -xf -'
+    "${remote[@]}" -n '
+        export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+        old=$(gsettings get org.gnome.shell enabled-extensions) ours="\"probe@samehands.test\""
+        case $old in
+            *probe@*) exit;;
+            *\[\]) new="[$ours]";;
+            *) new="${old%]}, $ours]";;
+        esac
+        gsettings set org.gnome.shell enabled-extensions "$new"'
+}
+
+second() {
+    "${remote[@]}" -n '
+        id second >/dev/null 2>&1 || sudo useradd -m -s /bin/bash -c Second second
+        echo second:second | sudo chpasswd 2>/dev/null
+        sudo install -d -o second -g second -m 700 /home/second/.ssh
+        sudo install -o second -g second -m 600 ~/.ssh/authorized_keys /home/second/.ssh/authorized_keys
+        # The login screen asks for the name. Its list of people is sorted by how often each one was there.
+        printf "user-db:user\nsystem-db:gdm\nfile-db:/usr/share/gdm/greeter-dconf-defaults\n" |
+            sudo tee /etc/dconf/profile/gdm >/dev/null
+        sudo mkdir -p /etc/dconf/db/gdm.d
+        printf "[org/gnome/login-screen]\ndisable-user-list=true\n" | sudo tee /etc/dconf/db/gdm.d/00-test >/dev/null
+        sudo dconf update'
+    remote[-1]=second@127.0.0.1
+    probe
+}
+
 stop() {
     "${remote[@]}" -n 'sudo systemctl poweroff' || true
     for _ in $(seq 90); do
@@ -127,19 +159,8 @@ case $command in
             "${remote[@]}" 'cat > /tmp/package.deb && sudo apt-get install -qy --reinstall /tmp/package.deb' < "$file" 2>&1 |
                 grep -v '^(Reading\|^Get:\|^Selecting' || true
         done;;
-    probe)
-        tar -C "$here" -cf - probe@samehands.test | "${remote[@]}" '
-            mkdir -p ~/.local/share/gnome-shell/extensions && tar -C ~/.local/share/gnome-shell/extensions -xf -'
-        "${remote[@]}" -n '
-            export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
-            old=$(gsettings get org.gnome.shell enabled-extensions) ours="\"probe@samehands.test\""
-            case $old in
-                *probe@*) exit;;
-                *\[\]) new="[$ours]";;
-                *) new="${old%]}, $ours]";;
-            esac
-            gsettings set org.gnome.shell enabled-extensions "$new"'
-        relogin;;
+    probe) probe; relogin;;
+    second) second;;
     relogin) relogin;;
     stop) stop;;
     *) echo "what is $command?" >&2; exit 2;;
