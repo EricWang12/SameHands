@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - name: The tag is the version
         shell: pwsh
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04   # the oldest one that it is for
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - run: cargo xtask ci
       - run: packaging/linux/build-deb.sh

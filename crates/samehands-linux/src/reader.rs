@@ -2,7 +2,7 @@
 //! and lets them go again. If it ends for any reason, the kernel lets them go.
 
 use crate::keyboards::{self, Change, Changes, Keyboard, Kind};
-use crate::sys::{self, Event, Repeat, Rights, kind, now_ms, now_us};
+use crate::sys::{self, Event, Id, Repeat, Rights, kind, now_ms, now_us};
 use crate::translate::{Translator, Work};
 use crate::typist::{self, Typist};
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
@@ -94,7 +94,7 @@ impl Shared {
 struct Reader {
     shared: Arc<Shared>,
     rights: Rights,
-    any: bool,
+    only: Option<Id>,
     changes: Changes,
     /// Where the desktop turns our keyboard's lights on and off. It does so for every keyboard.
     lights: OwnedFd,
@@ -118,15 +118,16 @@ struct Reader {
 
 #[derive(Clone, Copy)]
 pub struct Options {
-    /// Also take keyboards that a program made. Only tests want that.
-    pub any: bool,
+    /// Take only the keyboards with this identity, also those that a program made. Only tests want that:
+    /// they leave the keyboard of the computer alone.
+    pub only: Option<Id>,
     /// How long the desktop needs to find our keyboard; what is typed on it before is lost.
     pub settle_ms: u64,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { any: false, settle_ms: 700 }
+        Options { only: None, settle_ms: 700 }
     }
 }
 
@@ -144,7 +145,7 @@ pub fn start(
     let mut reader = Reader {
         shared,
         rights,
-        any: options.any,
+        only: options.only,
         changes: Changes::watch()?,
         lights: typist.lights()?,
         keyboards: Vec::new(),
@@ -281,8 +282,8 @@ impl Reader {
         if self.keyboards.iter().any(|k| k.path == path) {
             return;
         }
-        match Keyboard::open(&path, &self.rights, self.any) {
-            Ok(Some(k)) if k.name == typist::NAME => {}
+        match Keyboard::open(&path, &self.rights, self.only.is_some()) {
+            Ok(Some(k)) if k.name == typist::NAME || self.only.is_some_and(|id| id != k.id) => {}
             Ok(Some(k)) => {
                 crate::log_info!("found the keyboard {} ({})", k.name, path.display());
                 self.keyboards.push(k);

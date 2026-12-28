@@ -29,6 +29,10 @@ const LEFT_ALT: u16 = 56;
 const LEFT_META: u16 = 125;
 const CAPS_LOCK: u16 = 58;
 
+/// What the keyboards of the tests are known by. The computer can have others: a virtual one often has one
+/// built in.
+const OURS: Id = Id { bus: BUS_USB, vendor: 1, product: 2, version: 3 };
+
 /// Every test here sees the keyboards of the others.
 fn alone() -> MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
@@ -74,7 +78,7 @@ impl Desk {
         let mut events =
             vec![(kind::KEY, (1..=248).collect()), (kind::LED, vec![0, 1, 2]), (kind::REP, vec![])];
         events.extend_from_slice(more);
-        sys::create(&fd, name, Id { bus: BUS_USB, vendor: 1, product: 2, version: 3 }, &events).unwrap();
+        sys::create(&fd, name, OURS, &events).unwrap();
         let path = node(&sys::created_as(&fd).unwrap());
         Desk { fd, path }
     }
@@ -157,7 +161,7 @@ impl Program {
         let screen = Screen::of(&node(&typist.device().unwrap()));
         let shared = Shared::new().unwrap();
         let ((work, todo), (tell, news), (tell2, told)) = (channel(), channel(), channel());
-        let options = Options { any: true, settle_ms: 0 };
+        let options = Options { only: Some(OURS), settle_ms: 0 };
         let tell = move |n| drop(tell.send(n));
         let keys =
             reader::start(shared.clone(), config(settings), rights, &typist, work.clone(), options, tell)
