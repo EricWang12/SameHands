@@ -17,7 +17,7 @@ use samehands_core::{
 };
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
@@ -31,9 +31,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC_EX, MapVirtualKeyExW, SendInput,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, KillTimer, MSG,
-    PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer, SetWindowsHookExW, TranslateMessage,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP, WM_TIMER, WM_USER,
+    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
+    KillTimer, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer, SetWindowsHookExW,
+    TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP, WM_TIMER, WM_USER,
 };
 
 /// Wakes T1's message loop to drain commands.
@@ -101,6 +101,10 @@ pub struct Shared {
     pub hook_callbacks: AtomicU64,
     pub raw_inputs: AtomicU64,
     pub context: AtomicU64,
+    /// The window that the rules in `context` are for.
+    pub front: AtomicIsize,
+    /// T4's thread id, to tell it that another window is in front.
+    pub context_tid: AtomicU32,
     /// T4's thread id while the rules depend on which control of the app in front has the keyboard:
     /// it asks again when Control or Command goes down. Else 0.
     pub focus_tid: AtomicU32,
@@ -143,6 +147,18 @@ pub fn decode_mode(v: u8) -> RunMode {
 }
 
 impl Shared {
+    /// Tell T4 if Windows did not say that another window is in front. The new rules are there a
+    /// moment later, for the next key.
+    fn notice_the_front(&self) {
+        // SAFETY: a plain query and a message to a thread id; harmless if the thread is gone.
+        unsafe {
+            if GetForegroundWindow() as isize != self.front.load(Ordering::Relaxed) {
+                let tid = self.context_tid.load(Ordering::Relaxed);
+                PostThreadMessageW(tid, crate::context::WM_CTX_MISSED, 0, 0);
+            }
+        }
+    }
+
     pub fn new(guardian: Option<Arc<Guardian>>, e2e_input: bool) -> Arc<Shared> {
         // Random-ish per-start nonce, never 0.
         let nonce = ((now_ms() ^ (std::process::id() as u64).rotate_left(17)) % 255 + 1) as u8;
@@ -155,6 +171,8 @@ impl Shared {
             hook_callbacks: AtomicU64::new(0),
             raw_inputs: AtomicU64::new(0),
             context: AtomicU64::new(0),
+            front: AtomicIsize::new(0),
+            context_tid: AtomicU32::new(0),
             focus_tid: AtomicU32::new(0),
             hkl: AtomicUsize::new(0),
             hook_installed: AtomicBool::new(false),
@@ -365,6 +383,9 @@ impl HookState {
                 self.engine.on_impossible(input, scan, &mut self.out);
             }
             Normalized::Event(i) => {
+                if !i.up && !self.engine.phys_down().contains(i.key) {
+                    self.shared.notice_the_front();
+                }
                 let tid = self.shared.focus_tid.load(Ordering::Relaxed);
                 if tid != 0 && starts_a_shortcut(&i, &cfg.keyboard, self.engine.phys_down()) {
                     // The answer takes a few milliseconds, so it is there before the next key.

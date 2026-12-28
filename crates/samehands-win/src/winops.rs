@@ -862,9 +862,8 @@ fn activate(win: HWND, ring: &[HWND]) -> Activation {
     retry_attached(target)
 }
 
-/// Windows lets only the program that had the last input choose the window in front. That was the
-/// keyboard, whose key we swallowed. A mouse event without movement or button makes it us; no window
-/// and no hook sees anything of it.
+/// Windows lets only a program that has just had or made input choose the window in front, and we
+/// swallowed the key. A mouse event that neither moves nor presses anything counts as input.
 fn become_last_input() {
     let nothing = MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: 0, time: 0, dwExtraInfo: 0 };
     let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: nothing } };
