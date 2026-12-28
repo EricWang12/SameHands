@@ -145,12 +145,19 @@ pub fn focus(hwnd: HWND) -> bool {
         // SAFETY: async restore posted to the window's own thread.
         unsafe { ShowWindowAsync(hwnd, SW_RESTORE) };
     }
-    let until = Instant::now() + Duration::from_millis(2000);
+    let until = Instant::now() + Duration::from_millis(6000);
+    // A window that has just been opened may still come to the front by itself, so ours has to stay there.
+    let mut since = None;
     loop {
         let front = foreground();
         if front == hwnd {
-            return true;
+            if since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(250) {
+                return true;
+            }
+            pump_messages(20);
+            continue;
         }
+        since = None;
         // SAFETY: plain calls; under the foreground lock they fail without waiting. The window in front has
         // the right to set another one, so the second try shares its input.
         unsafe {
@@ -166,7 +173,7 @@ pub fn focus(hwnd: HWND) -> bool {
         }
         pump_messages(60);
         if Instant::now() >= until {
-            return foreground() == hwnd;
+            return false;
         }
     }
 }
