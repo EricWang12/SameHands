@@ -60,13 +60,21 @@ Apps are recognized by names that differ on every system, so `match` never carri
 
 **Who may read the keyboard.** Reading `/dev/input` means being able to read everything that is typed. The usual advice, adding yourself to the group `input`, gives that to every program you run. Same Hands does not ask for it: only the engine program has the group (setgid), it uses it only to open keyboards, and it never hands out what it reads. The one exception is the window's shortcut recorder, and it gets keys only while it is the window in front.
 
+**Several keyboards.** Each one is a device of its own, so the engine can leave one alone: it closes it and does not read it. The settings know a keyboard by the numbers of its maker and product, because one keyboard is often two devices with different names. The window lists only keyboards that a letter was typed on once; otherwise it would ask about mice, which often have a keyboard in them for their extra buttons.
+
 **The app in front.** Wayland does not tell programs which window is in front. A small extension of ours in GNOME does: the app's name and its process, no titles. It also closes, hides and minimizes windows, which Wayland does not let other programs do either. It is the same extension in an X11 session. GNOME finds new extensions only when you sign in, so turning Same Hands on for the first time takes one sign-out.
 
 Other desktops do not have such an extension; there Same Hands says so instead of guessing.
 
 **How it was tried.** [Test machines](../qa/ubuntu/README.md) with a full Ubuntu 24.04 and 26.04 desktop, and a script that presses real keys on their keyboards.
 
-**Other sessions.** While another user is at the computer, the engine lets go of the keyboards.
+**Other sessions.** Everybody with an account can start the engine, and it can open every keyboard. So the engine decides whose keyboards they are, and the user who starts it has no say in that:
+
+- It asks the login service, on the computer's own bus and never on one that a variable names, whether the user's desktop is on the screen. A session over SSH is "active" too, but has no seat, so it does not count. If nobody can answer, the keyboards are somebody else's.
+- Before it uses or types a key, it asks the kernel which console is on the screen. That does not depend on a message arriving: a user can stop single threads of their own programs.
+- The app in front comes from GNOME on the user's own bus, so it only protects users from their own programs. While GNOME asks for a password itself, no app is in front.
+
+What stays possible: a user can freeze their own engine while it has the keyboards, and only a restart or an administrator takes them back.
 
 ## Mac
 

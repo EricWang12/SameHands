@@ -9,13 +9,17 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+use windows_sys::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT, SendInput,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows,
-    GetClassNameW, GetForegroundWindow, IsIconic, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW,
-    PostMessageW, RegisterClassW, SC_CLOSE, SW_RESTORE, SetForegroundWindow, ShowWindow, ShowWindowAsync,
-    TranslateMessage, WM_SYSCOMMAND, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, MSG, PM_REMOVE,
+    PeekMessageW, PostMessageW, RegisterClassW, SC_CLOSE, SC_KEYMENU, SW_RESTORE, SetForegroundWindow,
+    ShowWindow, ShowWindowAsync, TranslateMessage, WM_SYSCOMMAND, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows_sys::core::BOOL;
 
@@ -73,7 +77,12 @@ unsafe extern "system" fn wnd_proc(
     wparam: usize,
     lparam: isize,
 ) -> windows_sys::Win32::Foundation::LRESULT {
-    // SAFETY: default processing for every message; we keep no per-window state.
+    // Alt alone opens the window's menu, and Windows then waits in there for the next key. This thread is
+    // the one that would press it.
+    if msg == WM_SYSCOMMAND && (wparam as u32 & 0xFFF0) == SC_KEYMENU {
+        return 0;
+    }
+    // SAFETY: default processing for every other message; we keep no per-window state.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
@@ -138,14 +147,47 @@ pub fn focus(hwnd: HWND) -> bool {
         // SAFETY: async restore posted to the window's own thread.
         unsafe { ShowWindowAsync(hwnd, SW_RESTORE) };
     }
-    // SAFETY: plain calls; under the foreground lock they fail without waiting. The driver has just
-    // injected input, so it normally holds the right to set the foreground.
-    unsafe {
-        BringWindowToTop(hwnd);
-        SetForegroundWindow(hwnd);
+    let until = Instant::now() + Duration::from_millis(6000);
+    // A window that has just been opened may still come to the front by itself, so ours has to stay there.
+    let mut since = None;
+    loop {
+        let front = foreground();
+        if front == hwnd {
+            if since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(250) {
+                return true;
+            }
+            pump_messages(20);
+            continue;
+        }
+        since = None;
+        // SAFETY: plain calls; under the foreground lock they fail without waiting. Only who has just made
+        // input may choose the window in front: an empty mouse event counts. The window in front has the
+        // right too, so the second try shares its input.
+        unsafe {
+            let nothing = MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: 0, time: 0, dwExtraInfo: 0 };
+            let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: nothing } };
+            SendInput(1, &input, size_of::<INPUT>() as i32);
+            BringWindowToTop(hwnd);
+            if SetForegroundWindow(hwnd) == 0 {
+                let (this, other) =
+                    (GetCurrentThreadId(), GetWindowThreadProcessId(front, std::ptr::null_mut()));
+                if other != 0 && other != this && AttachThreadInput(this, other, 1) != 0 {
+                    SetForegroundWindow(hwnd);
+                    AttachThreadInput(this, other, 0);
+                }
+            }
+        }
+        pump_messages(60);
+        if Instant::now() >= until {
+            return false;
+        }
     }
-    pump_messages(60);
-    foreground() == hwnd
+}
+
+/// What is in front, for the report.
+pub fn front_name() -> String {
+    let front = foreground();
+    if front.is_null() { "nothing".into() } else { format!("{} {front:p}", class_name(front)) }
 }
 
 pub fn foreground() -> HWND {

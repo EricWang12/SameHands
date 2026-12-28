@@ -5,6 +5,7 @@
 
 pub mod actions;
 pub mod bus;
+pub mod choice;
 pub mod client;
 pub mod keyboards;
 pub mod logging;

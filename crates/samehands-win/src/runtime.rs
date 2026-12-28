@@ -17,7 +17,7 @@ use samehands_core::{
 };
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
@@ -31,9 +31,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC_EX, MapVirtualKeyExW, SendInput,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, KillTimer, MSG,
-    PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer, SetWindowsHookExW, TranslateMessage,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP, WM_TIMER, WM_USER,
+    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
+    KillTimer, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetTimer, SetWindowsHookExW,
+    TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP, WM_TIMER, WM_USER,
 };
 
 /// Wakes T1's message loop to drain commands.
@@ -101,6 +101,10 @@ pub struct Shared {
     pub hook_callbacks: AtomicU64,
     pub raw_inputs: AtomicU64,
     pub context: AtomicU64,
+    /// The window that the rules in `context` are for.
+    pub front: AtomicIsize,
+    /// T4's thread id, to tell it that another window is in front.
+    pub context_tid: AtomicU32,
     /// T4's thread id while the rules depend on which control of the app in front has the keyboard:
     /// it asks again when Control or Command goes down. Else 0.
     pub focus_tid: AtomicU32,
@@ -143,6 +147,18 @@ pub fn decode_mode(v: u8) -> RunMode {
 }
 
 impl Shared {
+    /// Tell T4 if Windows did not say that another window is in front. The new rules are there a
+    /// moment later, for the next key.
+    fn notice_the_front(&self) {
+        // SAFETY: a plain query and a message to a thread id; harmless if the thread is gone.
+        unsafe {
+            if GetForegroundWindow() as isize != self.front.load(Ordering::Relaxed) {
+                let tid = self.context_tid.load(Ordering::Relaxed);
+                PostThreadMessageW(tid, crate::context::WM_CTX_MISSED, 0, 0);
+            }
+        }
+    }
+
     pub fn new(guardian: Option<Arc<Guardian>>, e2e_input: bool) -> Arc<Shared> {
         // Random-ish per-start nonce, never 0.
         let nonce = ((now_ms() ^ (std::process::id() as u64).rotate_left(17)) % 255 + 1) as u8;
@@ -155,6 +171,8 @@ impl Shared {
             hook_callbacks: AtomicU64::new(0),
             raw_inputs: AtomicU64::new(0),
             context: AtomicU64::new(0),
+            front: AtomicIsize::new(0),
+            context_tid: AtomicU32::new(0),
             focus_tid: AtomicU32::new(0),
             hkl: AtomicUsize::new(0),
             hook_installed: AtomicBool::new(false),
@@ -365,6 +383,9 @@ impl HookState {
                 self.engine.on_impossible(input, scan, &mut self.out);
             }
             Normalized::Event(i) => {
+                if !i.up && !self.engine.phys_down().contains(i.key) {
+                    self.shared.notice_the_front();
+                }
                 let tid = self.shared.focus_tid.load(Ordering::Relaxed);
                 if tid != 0 && starts_a_shortcut(&i, &cfg.keyboard, self.engine.phys_down()) {
                     // The answer takes a few milliseconds, so it is there before the next key.
@@ -656,11 +677,43 @@ pub fn new_ring() -> (rtrb::Producer<InjOp>, rtrb::Consumer<InjOp>) {
 // Injector (T2)
 // ------------------------------------------------------------------------------------------------
 
+/// A key as the ledger knows it: (vk, scan, extended).
+type Slot = (u16, u16, bool);
+
+#[derive(Clone, Copy)]
+struct LedgerStep {
+    down: bool,
+    slot: Slot,
+    /// Its place in the batch.
+    at: usize,
+}
+
+/// While a secure desktop is in front (a UAC prompt, the lock screen), Windows takes no input from us. A key
+/// whose release was in the part of a batch that did not go out is still down in the apps: it is owed.
+fn settle(owed: &mut Vec<Slot>, steps: &[LedgerStep], sent: usize) {
+    for s in steps {
+        if s.at < sent || !s.down {
+            owed.retain(|o| *o != s.slot);
+        }
+        if s.at >= sent && !s.down {
+            owed.push(s.slot);
+        }
+    }
+}
+
+/// What to let go of before a batch: not the keys in it. The engine counts those as it wrote them, and would
+/// take a release that it did not order for one from outside.
+fn due(owed: &[Slot], steps: &[LedgerStep]) -> Vec<Slot> {
+    owed.iter().copied().filter(|o| steps.iter().all(|s| s.slot != *o)).collect()
+}
+
 struct Injector {
     shared: Arc<Shared>,
     batch: Vec<INPUT>,
-    /// (ledger action, vk, scan, ext) applied around the SendInput of the batch.
-    ledger: Vec<(bool, u16, u16, bool)>,
+    /// What the batch does to the ledger, around its SendInput.
+    ledger: Vec<LedgerStep>,
+    /// Keys that go up as soon as Windows takes input again.
+    owed: Vec<Slot>,
     last_seq: Option<u32>,
     scan_cache: std::collections::HashMap<(usize, u8), (u16, bool)>,
 }
@@ -710,8 +763,8 @@ impl Injector {
             f |= KEYEVENTF_KEYUP;
         }
         let extra = self.marker(0, seq);
+        self.ledger.push(LedgerStep { down: !up, slot: (vk, scan, ext), at: self.batch.len() });
         self.batch.push(kb_input(vk, scan, f, extra));
-        self.ledger.push((!up, vk, scan, ext));
         self.last_seq = Some(seq);
     }
 
@@ -722,28 +775,43 @@ impl Injector {
             }
             return;
         }
+        self.pay_owed();
         if let Some(g) = &self.shared.guardian {
-            for (down, vk, scan, ext) in &self.ledger {
-                if *down {
-                    g.add(*vk, *scan, *ext);
-                }
+            for LedgerStep { slot: (vk, scan, ext), .. } in self.ledger.iter().filter(|s| s.down) {
+                g.add(*vk, *scan, *ext);
             }
         }
         // SAFETY: a valid array of INPUT structures of the declared size.
-        unsafe {
+        let sent = unsafe {
             SendInput(self.batch.len() as u32, self.batch.as_ptr(), std::mem::size_of::<INPUT>() as i32)
-        };
+        } as usize;
         if let Some(g) = &self.shared.guardian {
-            for (down, vk, scan, ext) in &self.ledger {
-                if !*down {
-                    g.remove(*vk, *scan, *ext);
-                }
+            for LedgerStep { slot: (vk, scan, ext), .. } in
+                self.ledger.iter().filter(|s| !s.down && s.at < sent)
+            {
+                g.remove(*vk, *scan, *ext);
             }
         }
+        settle(&mut self.owed, &self.ledger, sent);
         self.batch.clear();
         self.ledger.clear();
         if let Some(s) = self.last_seq.take() {
             self.publish(s);
+        }
+    }
+
+    /// Try again to let go of what is owed. Until Windows takes input, this changes nothing.
+    fn pay_owed(&mut self) {
+        let due = due(&self.owed, &self.ledger);
+        let mask = self.shared.mask_vk.load(Ordering::Relaxed) as u16;
+        if due.is_empty() || !recovery_release(&due, mask) {
+            return;
+        }
+        self.owed.retain(|o| !due.contains(o));
+        for (vk, scan, ext) in due {
+            if let Some(g) = &self.shared.guardian {
+                g.remove(vk, scan, ext);
+            }
         }
     }
 
@@ -817,6 +885,7 @@ pub fn spawn_injector(
                 shared: sh,
                 batch: Vec::with_capacity(256),
                 ledger: Vec::with_capacity(256),
+                owed: Vec::new(),
                 last_seq: None,
                 scan_cache: std::collections::HashMap::new(),
             };
@@ -873,6 +942,7 @@ pub fn spawn_injector(
                     break;
                 }
                 if !did {
+                    inj.pay_owed();
                     std::thread::park_timeout(std::time::Duration::from_millis(100));
                 }
             }
@@ -893,8 +963,9 @@ pub fn inject_tap_noseq(shared: &Shared, k: Key) {
     unsafe { SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
 }
 
-/// Supervisor recovery: key-ups for every ledger slot (nonce 0, RECOVERY), a mask before Alt/Win.
-pub fn recovery_release(entries: &[(u16, u16, bool)], mask_vk: u16) {
+/// Key-ups for these ledger slots (nonce 0, RECOVERY), a mask before Alt/Win: for the supervisor when the
+/// worker is gone, and for what the injector owes. False when Windows did not take all of them.
+pub fn recovery_release(entries: &[(u16, u16, bool)], mask_vk: u16) -> bool {
     let mut inputs = Vec::new();
     let extra = Marker { flags: mflags::RECOVERY, nonce: 0, seq: 0 }.encode();
     let mut masked = false;
@@ -911,10 +982,13 @@ pub fn recovery_release(entries: &[(u16, u16, bool)], mask_vk: u16) {
         }
         inputs.push(kb_input(*vk, *scan, f, extra));
     }
-    if !inputs.is_empty() {
-        // SAFETY: a valid array of INPUT structures.
-        unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    if inputs.is_empty() {
+        return true;
     }
+    // SAFETY: a valid array of INPUT structures.
+    let sent =
+        unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
 }
 
 #[cfg(test)]
@@ -922,6 +996,34 @@ mod tests {
     use super::*;
     use samehands_config::compile::{AdvisoryFacts, HostFacts, compile};
     use samehands_config::{FileKind, SourceFile, with_builtins};
+
+    #[test]
+    fn a_release_that_windows_did_not_take_is_owed_until_the_key_moves_again() {
+        const ALT: Slot = (0xA4, 0x38, false);
+        const TAB: Slot = (0x09, 0x0F, false);
+        let step = |down, slot, at| LedgerStep { down, slot, at };
+        let mut owed = Vec::new();
+        // ⌘Tab: Alt and Tab go down, Tab goes up.
+        settle(&mut owed, &[step(true, ALT, 0), step(true, TAB, 1), step(false, TAB, 2)], 3);
+        assert!(owed.is_empty());
+        // A UAC prompt is in front: the release of Alt does not go out, also not the second time.
+        settle(&mut owed, &[step(false, ALT, 0)], 0);
+        settle(&mut owed, &[step(false, ALT, 0)], 0);
+        assert_eq!(owed, [ALT]);
+        // A press that does not go out changes nothing about it.
+        settle(&mut owed, &[step(true, ALT, 0)], 0);
+        assert_eq!(owed, [ALT]);
+        // Down again for a new shortcut, then up: nothing is owed any more.
+        settle(&mut owed, &[step(true, ALT, 0), step(false, ALT, 1)], 2);
+        assert!(owed.is_empty());
+        // Only the first part of a batch went out.
+        settle(&mut owed, &[step(false, TAB, 0), step(false, ALT, 2)], 1);
+        assert_eq!(owed, [ALT]);
+        // A batch that presses it again settles it. Without that, it goes up before the batch.
+        assert_eq!(due(&owed, &[step(true, ALT, 0), step(true, TAB, 1)]), []);
+        assert_eq!(due(&owed, &[step(true, TAB, 0)]), [ALT]);
+        assert_eq!(due(&owed, &[]), [ALT]);
+    }
 
     /// The config on a PC with these settings, after the Restart they need.
     fn config(text: &str) -> Arc<EngineConfig> {

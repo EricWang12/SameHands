@@ -3,6 +3,10 @@
 //! terminal in it the control with the keyboard counts as well ([`crate::focus`]): it is asked for
 //! when the app comes to the front, on every focus event inside it, and when Control or Command
 //! goes down.
+//!
+//! Windows does not tell of every change: its event can come before the change, or not at all. So
+//! every key that goes down compares the window in front with the one the rules are for, and while
+//! mode `off` lets us see no keys, a timer does.
 
 use crate::focus::{Answer, Front, Question, Reader};
 use crate::runtime::{HookCmd, Shared, UiEvent};
@@ -23,8 +27,8 @@ use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, Unho
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EVENT_OBJECT_FOCUS, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetClassNameW,
-    GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, MSG, PM_NOREMOVE, PeekMessageW,
-    TranslateMessage, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_USER,
+    GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KillTimer, MSG, PM_NOREMOVE, PeekMessageW,
+    SetTimer, TranslateMessage, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_TIMER, WM_USER,
 };
 
 /// Ask T4 to re-resolve the foreground (after a config swap).
@@ -34,6 +38,10 @@ pub const WM_CTX_QUIT: u32 = WM_APP + 0x21;
 pub const WM_CTX_ASK: u32 = WM_APP + 0x22;
 /// It answered.
 const WM_CTX_ANSWER: u32 = WM_APP + 0x23;
+/// Another window is in front than the one the rules are for, and no event said so.
+pub const WM_CTX_MISSED: u32 = WM_APP + 0x24;
+/// How often to look at the window in front while no key can tell.
+const LOOK_MS: u32 = 1000;
 
 struct CtxState {
     shared: Arc<Shared>,
@@ -42,6 +50,8 @@ struct CtxState {
     last_label: String,
     last_mode: ContextMode,
     front: Front,
+    /// Runs in mode `off`; else 0.
+    timer: usize,
     /// The app in front, while its controls count: a hook for its focus events, and what to ask.
     asked: Option<(HWINEVENTHOOK, Question)>,
     /// Started with the first such app.
@@ -101,6 +111,7 @@ impl CtxState {
             last_label: String::new(),
             last_mode: ContextMode::Active,
             front: Front::default(),
+            timer: 0,
             asked: None,
             reader: None,
         }
@@ -112,7 +123,21 @@ impl CtxState {
 
     fn resolve_foreground(&mut self) {
         // SAFETY: no preconditions.
+        self.resolve(unsafe { GetForegroundWindow() }, true);
+    }
+
+    /// Catch up with a change that no event told of. The keys that are down stay down: they may be
+    /// for the new window.
+    fn catch_up(&mut self) {
+        // SAFETY: no preconditions.
         let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd as isize != self.shared.front.load(Ordering::Relaxed) {
+            self.resolve(hwnd, false);
+        }
+    }
+
+    fn resolve(&mut self, hwnd: HWND, moved: bool) {
+        self.shared.front.store(hwnd as isize, Ordering::Relaxed);
         let facts = app_facts(hwnd);
         // Foreground keyboard layout for the injector's VK -> scan translation.
         let mut pid = 0u32;
@@ -123,13 +148,13 @@ impl CtxState {
         self.shared.hkl.store(hkl as usize, Ordering::Relaxed);
         let Some(cfg) = self.config() else { return };
         let controls_count = self.front.show(hwnd as isize, facts, &cfg.resolver);
-        self.publish(&cfg, true);
+        self.publish(&cfg, moved);
         self.listen(controls_count.then_some(Question { window: hwnd as isize, pid }));
         self.ask();
     }
 
-    /// Put the rules for what is in front into force. `moved`: it is another window, so what is
-    /// held for the old one is let go; inside a window keys stay down.
+    /// Put the rules for what is in front into force. `moved`: Windows says that it is another
+    /// window, so what is held for the old one is let go; else keys stay down.
     fn publish(&mut self, cfg: &EngineConfig, moved: bool) {
         let (id, mode, flags, label) = cfg.resolver.resolve(&self.front.facts);
         let view = ContextView { id, flags, generation: cfg.generation };
@@ -148,11 +173,24 @@ impl CtxState {
                 self.shared.send(HookCmd::Rehook);
             }
             self.last_mode = mode;
+            self.watch(mode == ContextMode::Off);
         }
         let label = if id == 0 { "global" } else { label };
         if label != self.last_label {
             self.last_label = label.to_string();
             let _ = self.ui.try_send(UiEvent::Context { label: self.last_label.clone() });
+        }
+    }
+
+    /// Look at the window in front from time to time.
+    fn watch(&mut self, on: bool) {
+        // SAFETY: a timer of this thread without a callback, stopped once.
+        unsafe {
+            if on && self.timer == 0 {
+                self.timer = SetTimer(std::ptr::null_mut(), 0, LOOK_MS, None);
+            } else if !on && self.timer != 0 {
+                KillTimer(std::ptr::null_mut(), std::mem::take(&mut self.timer));
+            }
         }
     }
 
@@ -255,6 +293,8 @@ pub fn spawn_context_thread(
             unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), WM_USER, WM_USER, PM_NOREMOVE) };
             // SAFETY: no preconditions.
             let _ = tx.send(unsafe { GetCurrentThreadId() });
+            // SAFETY: no preconditions.
+            shared.context_tid.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
             CTX.with(|c| *c.borrow_mut() = Some(CtxState::new(shared, cfg, ui)));
             let hooks = [EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_DESKTOPSWITCH].map(|e| event_hook(e, 0));
             with_state(CtxState::resolve_foreground);
@@ -268,6 +308,7 @@ pub fn spawn_context_thread(
                     WM_CTX_RESOLVE => Some(CtxState::resolve_foreground),
                     WM_CTX_ASK => Some(CtxState::ask),
                     WM_CTX_ANSWER => Some(CtxState::hear),
+                    WM_CTX_MISSED | WM_TIMER => Some(CtxState::catch_up),
                     _ => None,
                 };
                 if let Some(handle) = handle {
@@ -280,7 +321,10 @@ pub fn spawn_context_thread(
                     DispatchMessageW(&msg);
                 }
             }
-            with_state(|st| st.listen(None));
+            with_state(|st| {
+                st.watch(false);
+                st.listen(None);
+            });
             hooks.into_iter().for_each(unhook);
         })
         .expect("spawn context thread");

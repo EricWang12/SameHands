@@ -152,13 +152,13 @@ This page describes Windows. The same files work on the other two systems, with 
 | `%APPDATA%\samehands\` (default config root) | the user; `samehands setup` writes a starter `samehands.toml` if absent | `samehands.toml`, `machines\<name>.toml` | user-owned; may live in OneDrive |
 | `%LOCALAPPDATA%\samehands\machine.toml` | CLI (Medium) | `machine_id`, `overlay`, `config_root` | never synced |
 | `%LOCALAPPDATA%\samehands\setup-journal.json` | CLI (Medium) | original values of HKCU settings `setup` changed (input-language hotkeys), for undo | not configuration; `restore-keyboard.ps1` reads it too |
-| `%ProgramData%\samehands\<SID>\last-good\` | worker (High) | copies of the last applied config files + compiled hash | SYSTEM + Administrators only |
-| `%ProgramData%\samehands\<SID>\state.json`, `logs\` | worker | run state, map-state cache, redacted logs | user can read |
+| `%ProgramData%\samehands\<user>\last-good\` | worker (High) | copies of the last applied config files | that user can read, no other |
+| `%ProgramData%\samehands\<user>\state.json`, `logs\` | worker | run state, map-state cache, redacted logs | that user can read, no other |
 | `%ProgramData%\samehands\machine\journal.json` | elevated CLI (`scancode-map`, `install`) | Scancode Map original/applied bytes | user can read |
 | `%ProgramData%\samehands\machine\scancode-map-original.reg` | elevated CLI (`scancode-map apply`, at the start of each apply cycle) | a regedit file that puts the Scancode Map back as it was before Same Hands (`"Scancode Map"=-` when there was none) | double-click it, then Restart, to undo the map without Same Hands; UTF-16 LE with BOM |
 | `C:\Program Files\samehands\` | `samehands install` | `samehandsd.exe`, `samehands.exe`, `restore-keyboard.cmd`, `restore-keyboard.ps1` | `restore-keyboard.cmd` puts the keyboard back without Same Hands' binaries (design §8.1) |
 
-**Config root lookup** (first match wins): `--config <dir>` > environment `SAMEHANDS_CONFIG_DIR` > `config_root` in local `machine.toml` > `%APPDATA%\samehands\`. Paths come from `%APPDATA%`/`%LOCALAPPDATA%`/`%ProgramData%` (no `dirs`/`etcetera` crate). Ubuntu and the Mac have folders of their own ([§0.4](#04-on-ubuntu-and-on-a-mac)).
+**Config root lookup** (first match wins): `--config <dir>` > environment `SAMEHANDS_CONFIG_DIR` > `config_root` in local `machine.toml` > `%APPDATA%\samehands\`. The user's folders come from `%APPDATA%` and `%LOCALAPPDATA%`; `%ProgramData%` stands for the folder that the registry of the machine names, whatever the variable says. Ubuntu and the Mac have folders of their own ([§0.4](#04-on-ubuntu-and-on-a-mac)).
 
 **Write rule.** The elevated worker never writes in user folders. Everything under the config root and `%LOCALAPPDATA%\samehands\` is written only by Medium processes (the CLI in M1; settings app and toml_edit writers from M2).
 
@@ -170,9 +170,8 @@ The M1 worker reads the config with its High token under these rules (refusal = 
 |---|---|---|
 | Reparse tag (opened with `FILE_FLAG_OPEN_REPARSE_POINT`) | name-surrogate tags: symlinks, junctions, mount points, WSL symlinks | cloud-file tags `(tag & ~0xF000) == 0x9000001A` (OneDrive, also when stored locally), WOF/dedup compression |
 | Hard links | more than one | one |
-| Owner | not the user's SID and not Administrators | user or Administrators |
 | Size | over 1 MiB | ≤ 1 MiB |
-| Cloud placeholder | cannot be hydrated by the High process | hydrated through a second normal open whose file id must equal the first |
+| Cloud placeholder | cannot be hydrated by the High process | hydrated through a second normal open |
 
 SH2008 fix-its: for a symlinked dotfiles setup, point `config_root` (or `SAMEHANDS_CONFIG_DIR`) at the real directory; for an OneDrive online-only file, mark the folder "Always keep on this device". The worker's diagnostics (tray, logs) carry file name, line, column and our own message only, never file text. The Medium CLI may show source snippets.
 
@@ -213,7 +212,7 @@ Types: `string`, `integer`, `bool`, `array`, `table`; `code` = a W3C key code fr
 | `[defaults.apps]` | role (`terminal`, `browser`, `file_manager`, `editor`, `mail`) → app id | `{}` | M2 | validated now (unknown role SH2002, unknown app SH3003); used by `@terminal`-style launch targets |
 | `[rows]` | `enable` (array of row ids), `disable` (array of row ids) | `{}` | M1 | switch built-in rows on or off by stable `id` without restating them; a disabled row is not a candidate (the next candidate wins); for one id the highest layer's verdict wins, and within one layer `disable` wins; unknown id → SH3020 |
 
-Tables: `[profile]`, `[profile.unbound]`, `[settings]`, `[engine.<os>]`, `[safety]`, `[keyboard.<id>]` (+ `.roles.<conv>`, `.policy`, `.remap`, `.invisible`, `.labels`, `.host_fixups`), `[bind]`, `[group.<id>]` (+ `.match`, `.unbound`, `.bind`), `[app.<id>]` (+ `.match`, `.unbound`, `.bind`), `[action."<id>"]` (+ `.impl.<os>`, `[[…scoped]]`), `[session.<name>]` (+ `.keys`). Built-in only: the `data/hosts/*.toml` tables ([§8.4](#84-reserved-chords-per-os)). An unknown top-level key → SH2002 (warning, did-you-mean).
+Tables: `[profile]`, `[profile.unbound]`, `[settings]`, `[engine.<os>]`, `[safety]`, `[keyboard.<id>]` (+ `.roles.<conv>`, `.policy`, `.remap`, `.invisible`, `.labels`, `.host_fixups`), `[device."<id>"]`, `[bind]`, `[group.<id>]` (+ `.match`, `.unbound`, `.bind`), `[app.<id>]` (+ `.match`, `.unbound`, `.bind`), `[action."<id>"]` (+ `.impl.<os>`, `[[…scoped]]`), `[session.<name>]` (+ `.keys`). Built-in only: the `data/hosts/*.toml` tables ([§8.4](#84-reserved-chords-per-os)). An unknown top-level key → SH2002 (warning, did-you-mean).
 
 ### 3.2 `[profile]` and `[profile.unbound]`
 
@@ -450,6 +449,26 @@ Policies are not settings (except `option`); stage 11 derives them per host from
 | Shift | Shift keys | Shift | Native |
 | Win | `windows_key` keys | E0 5C Right Win | Native passthrough; with a lazy Option held, passthrough materializes Alt (Right Cmd+Option+D = Win+Alt+D) |
 | Fn | Fn | nothing | invisible (SH6003) |
+
+#### 3.6.7 One keyboard: `[device."<id>"]`
+
+`[keyboard.<id>]` is a kind of keyboard; `[device."…"]` is one that you own. Where a system says which keyboard a key comes from, Same Hands can leave a keyboard alone:
+
+```toml
+version = 1
+
+[device."1a2b:3c4d"]
+name    = "Built-in keyboard"
+enabled = false
+```
+
+| Key | Type | Default | M | Notes |
+|---|---|---|---|---|
+| the id | string | — | M1 | maker and product, as `lsusb` prints them, in any case; for a keyboard without these numbers, the name the system has for it. It is the same in another port and after a restart. Two keyboards of one model have one id: they are on or off together. A keyboard with another id over Bluetooth than by cable counts as two |
+| `name` | string | — | M1 | for whoever reads the file |
+| `enabled` | bool | `true` | M1 | `false`: every key of it goes where it would go without Same Hands. About one keyboard the highest layer that says something counts |
+
+Only Ubuntu can do this. On Windows and on a Mac the entry is kept and does nothing (SH6015): Windows says which keyboard a key came from only after Same Hands had to decide about it ([why](design.md#12-non-goals)). The settings app shows the choice only where it works, and only with several keyboards connected, or if the only one is left out.
 
 ### 3.7 Bindings
 
@@ -1487,6 +1506,7 @@ Unknown keys outside binding tables warn (SH2002) and are preserved by M2 writer
 | SH6012 | warning | Windows input-language hotkeys (Left Alt+Shift / Ctrl+Shift) are enabled; masked; `setup` can turn them off |
 | SH6013 | error (engine) | some key has the Cmd role but the active map realizes it for none: engine pass-through, tray "Restart required" |
 | SH6014 | warning | VirtualBox's Host key is Right Ctrl (`GUI/Input/HostKeyCombination` = 163 or unset), which the Cmd key produces under the map: choose another Host key in VirtualBox (or `cmd_scan = "ControlLeft"`, with its trade-off) |
+| SH6015 | info | `[device."…"] enabled = false` on a system that cannot tell keyboards apart: the entry does nothing |
 | SH7001 | warning (M4) | importer: a source row is dead (never fires) and is not proposed |
 | SH7003 | info (M4) | importer: near-miss output ("did you mean Win+Shift+S?") |
 | SH8001 | warning (M5) | sync conflict-copy file detected |
@@ -1565,7 +1585,7 @@ pub struct CompileOutput {
 3. **Read** with the hardened reader; retry sharing violations 5 times with 50 ms backoff; skip if the content hash is unchanged.
 4. **Compile** ([§11.1](#111-stages)). For a file that failed at file granularity, the loader substitutes that file's last-good copy and recompiles; with no last-good copy, the file is absent (lower layers apply).
 5. **Publish.** `Control::SetConfig(Arc<EngineConfig>)`, one atomic bundle (premap, live roles, policies, keymap, resolver, engine options, safety). The engine applies it immediately: bindings are latched at press time with their exact release ops, so a swap is safe at any moment; a change of the keyboard hash forces a hard release. The context thread re-resolves the foreground with the new resolver. The engine acks with `ConfigApplied { generation }`.
-6. **Persist.** On publish, copy each file that compiled without file-level failure, plus the compiled hash, to `%ProgramData%\samehands\<SID>\last-good\`.
+6. **Persist.** On publish, copy each file that compiled without file-level failure, to `%ProgramData%\samehands\<user>\last-good\`.
 7. **Report.** Any error-severity diagnostic → tray Error badge with the first diagnostic in the tooltip (file:line:column and our own message, never file text); `samehands check` shows the full list. Warnings and info do not change the badge.
 8. **What reload cannot do in M1.** Changes to `windows_key`, roles, `cmd_scan` or `[keyboard.<id>.remap]` change the *desired* map only: the engine keeps running with live roles and SH6011 until `samehands scancode-map apply` + Restart.
 9. **Startup** runs the same compile. A rejected file with a last-good copy uses it; without one, the configuration runs from the remaining layers (built-in defaults) with the Error badge. The keyboard keeps working in every case: the panic chord, `windows_key` passthrough and the map's "Cmd = Ctrl" degradation do not depend on the user's file.

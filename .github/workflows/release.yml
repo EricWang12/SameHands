@@ -1,4 +1,4 @@
-# Push a tag such as v0.1.0: this builds the downloads for Windows and Ubuntu and puts them in a draft release.
+# Push a tag such as v0.1.0: this builds the download for Windows and puts it in a draft release.
 name: Release
 on:
   push:
@@ -24,18 +24,10 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME (Get-Item target/package/*.zip, target/package/*.sha256) --draft --verify-tag --title "Same Hands $env:GITHUB_REF_NAME" --notes-file CHANGELOG.md
-
-  ubuntu:
-    needs: package
-    runs-on: ubuntu-24.04   # the oldest one that it is for
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install
-      - run: cargo xtask ci
-      - run: packaging/linux/build-deb.sh
-      - name: Into the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" target/package/*.deb target/package/*.deb.sha256
+        run: |
+          # What the changelog says about this version, without the heading.
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $notes = (Get-Content CHANGELOG.md -Raw) -split '(?m)^## ' | Where-Object { ($_ -split '\r?\n')[0].Trim() -eq $version }
+          if (-not $notes) { throw "CHANGELOG.md says nothing about $version" }
+          ($notes -split '\r?\n', 2)[1].Trim() | Set-Content notes.md
+          gh release create $env:GITHUB_REF_NAME (Get-Item target/package/*.zip, target/package/*.sha256) --draft --verify-tag --title "Same Hands $env:GITHUB_REF_NAME" --notes-file notes.md

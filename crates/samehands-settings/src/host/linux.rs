@@ -7,9 +7,10 @@ use samehands_config::{AdvisoryFacts, HostFacts, builtin};
 use samehands_core::Os;
 use samehands_core::config::KeyboardProfile;
 use samehands_host::configio::{self, ConfigRoot};
+use samehands_host::keyboards::FoundKeyboard;
 use samehands_host::record::Recorded;
 use samehands_host::switch::{Mode, Power, Wanted};
-use samehands_linux::client::Recording;
+use samehands_linux::client::{Engine, Recording};
 use samehands_linux::setup::{self, Facts, power};
 use samehands_linux::shell::{self, App, Shell};
 use samehands_linux::{bus, keyboards};
@@ -18,13 +19,19 @@ use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
 
 /// What the facts say to the window.
-pub fn snapshot(facts: &Facts, apple_keyboard: Option<&'static str>, computer: Computer) -> Snapshot {
+pub fn snapshot(
+    facts: &Facts,
+    apple_keyboard: Option<&'static str>,
+    keyboards: Vec<FoundKeyboard>,
+    computer: Computer,
+) -> Snapshot {
     let power = power(facts);
     Snapshot {
         power,
         working: matches!(&facts.engine, Some((Mode::Active, _))),
         rival: matches!(power, Power::Steps { rival: true, .. }),
         apple_keyboard,
+        keyboards,
         computer,
     }
 }
@@ -45,8 +52,9 @@ impl Linux {
                 Some(bus) => setup::read_facts(bus, wanted),
                 None => Facts::nothing(wanted),
             };
+            let choice = bus.as_ref().map(|b| Engine(b.clone()).keyboards()).unwrap_or_default();
             let (name, note) = setup::computer(bus.as_ref());
-            snapshot(&facts, keyboards::apple(), Computer { name, note })
+            snapshot(&facts, keyboards::apple(), choice, Computer { name, note })
         };
         let wake: Wake = std::sync::Arc::new(wake);
         Linux { root, behind: Behind::start(wake, look), recording: None, watch: None }

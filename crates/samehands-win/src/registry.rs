@@ -3,9 +3,9 @@
 use crate::util::{from_wide, wide};
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS, REG_BINARY, RRF_RT_REG_BINARY,
-    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegDeleteKeyValueW, RegEnumKeyExW, RegGetValueW,
-    RegOpenKeyExW, RegSetKeyValueW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS, REG_BINARY, RRF_NOEXPAND,
+    RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegCloseKey,
+    RegDeleteKeyValueW, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -76,9 +76,18 @@ pub fn get_dword(h: Hive, subkey: &str, value: &str) -> Option<u32> {
 }
 
 pub fn get_string(h: Hive, subkey: &str, value: &str) -> Option<String> {
-    let b = get_raw(h, subkey, value, RRF_RT_REG_SZ).ok()??;
+    get_raw(h, subkey, value, RRF_RT_REG_SZ).ok()?.map(|b| text(&b))
+}
+
+/// A text as it stands in the registry, with the names of variables still in it.
+pub fn get_unexpanded(h: Hive, subkey: &str, value: &str) -> Option<String> {
+    let kinds = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
+    get_raw(h, subkey, value, kinds).ok()?.map(|b| text(&b))
+}
+
+fn text(b: &[u8]) -> String {
     let u: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    Some(from_wide(&u))
+    from_wide(&u)
 }
 
 /// The names of the keys directly below `subkey`.

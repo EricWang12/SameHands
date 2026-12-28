@@ -1,6 +1,7 @@
 //! The keyboard that nobody sees: what the engine decides is typed on it (uinput), in one thread and in
 //! the order in which it was decided.
 
+use crate::reader::Shared;
 use crate::sys::{self, BUS_I8042, BUS_USB, Event, Id, KEY_MAX, Keys, Rights, kind};
 use crate::translate::{MASK, Work};
 use rustix::fd::OwnedFd;
@@ -36,21 +37,25 @@ fn device(rights: &Rights, name: &str, bus: u16, events: &[(u16, Vec<u16>)]) -> 
 pub struct Typist {
     keyboard: OwnedFd,
     pointer: Option<OwnedFd>,
+    /// The keys that are down, and the pointer's buttons.
     down: Keys,
+    buttons: Keys,
     /// How many keys there were without a moment between them, and when the last one was.
     at_once: u32,
     last_us: u64,
     rights: Rights,
+    shared: Arc<Shared>,
 }
 
 impl Typist {
     /// `internal`: this computer has a keyboard built in. Only next to one like it does a laptop turn its
     /// touchpad off while somebody types.
-    pub fn new(rights: Rights, internal: bool) -> io::Result<Typist> {
+    pub fn new(shared: Arc<Shared>, rights: Rights, internal: bool) -> io::Result<Typist> {
         let keys = (1..=KEY_MAX).filter(|c| !sys::is_button(*c)).collect();
         let bus = if internal { BUS_I8042 } else { BUS_USB };
         let keyboard = device(&rights, NAME, bus, &[(kind::KEY, keys), (kind::LED, LIGHTS.collect())])?;
-        Ok(Typist { keyboard, pointer: None, down: Keys::NONE, at_once: 0, last_us: 0, rights })
+        let (down, buttons) = (Keys::NONE, Keys::NONE);
+        Ok(Typist { keyboard, pointer: None, down, buttons, at_once: 0, last_us: 0, rights, shared })
     }
 
     /// Where the desktop says which lights it wants.
@@ -64,6 +69,10 @@ impl Typist {
     }
 
     fn key(&mut self, code: u16, down: bool) {
+        // A long macro can still go on when another user is at the screen. It must not type there.
+        if down && !self.shared.on_the_screen() {
+            return;
+        }
         // Each key is an event of its own: some programs do not see the order within one.
         if self.down.has(code) != down {
             self.down.set(code, down);
@@ -87,15 +96,26 @@ impl Typist {
         for code in self.down.iter() {
             self.key(code, false);
         }
+        let buttons: Vec<Event> = self.buttons.iter().map(|b| Event::new(kind::KEY, b, 0)).collect();
+        if let Some(p) = self.pointer.as_ref().filter(|_| !buttons.is_empty()) {
+            let _ = sys::write(p, &buttons);
+            self.buttons = Keys::NONE;
+        }
     }
 
     fn point(&mut self, events: &[Event]) {
+        if !self.shared.on_the_screen() {
+            return;
+        }
         if self.pointer.is_none() {
             let events = [(kind::KEY, (0x110..=0x117).collect()), (kind::REL, (0..16).collect())];
             self.pointer = device(&self.rights, POINTER, BUS_USB, &events).ok();
         }
         if let Some(p) = &self.pointer {
             let _ = sys::write(p, events);
+        }
+        for e in events.iter().filter(|e| e.kind == kind::KEY) {
+            self.buttons.set(e.code, e.value != 0);
         }
     }
 

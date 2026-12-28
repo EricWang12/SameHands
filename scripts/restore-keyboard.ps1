@@ -32,6 +32,10 @@ param(
     [switch]$Relaunched
 )
 
+# First of all: only the modules that came with PowerShell. The user's own folder for modules comes before
+# them, and any program of the user could put a "New-Object" there that then runs as administrator.
+$env:PSModulePath = "$PSHOME\Modules"
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 # Native (reg.exe, schtasks.exe) non-zero exits are handled via $LASTEXITCODE, not as terminating
@@ -44,6 +48,24 @@ if ([string]::IsNullOrEmpty($LocalAppData)) { $LocalAppData = $env:LOCALAPPDATA 
 
 $KeyLayout = 'HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layout'
 $MapValue = 'Scancode Map'
+
+# Where Windows keeps its programs and %ProgramData%, from Windows and its registry: the user's programs can
+# change the variables with these names, also for a process that runs as administrator.
+$System32 = [Environment]::SystemDirectory
+
+function Get-ProgramDataFolder {
+    $named = $null
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList')
+    if ($null -ne $key) {
+        $named = [string]$key.GetValue('ProgramData', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $key.Dispose()
+    }
+    $drive = $System32.Substring(0, 2)
+    $folder = $named -replace '^%SystemDrive%', $drive
+    if ($folder -match '^[A-Za-z]:\\[^%]+$') { return $folder }
+    return "$drive\ProgramData"
+}
+$ProgramData = Get-ProgramDataFolder
 
 function Test-Admin {
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -76,43 +98,6 @@ if (-not (Test-Admin)) {
     }
 }
 
-# --- Logging ---------------------------------------------------------------------------------
-$logDir = Join-Path $env:ProgramData 'samehands'
-if (-not (Test-Path -LiteralPath $logDir)) {
-    try { New-Item -ItemType Directory -Path $logDir -Force | Out-Null } catch { }
-}
-$script:LogFile = Join-Path $logDir ('restore-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-$script:Problems = New-Object System.Collections.ArrayList
-
-function Write-Step {
-    param([string]$Message)
-    $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
-    Write-Host $line
-    try { Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8 } catch { }
-}
-
-function Add-Problem {
-    param([string]$Message)
-    [void]$script:Problems.Add($Message)
-    Write-Step "  ! $Message"
-}
-
-# Run reg.exe or schtasks.exe and return its exit code and output lines. Windows PowerShell 5.1
-# turns every stderr line of a redirected native command into a terminating error while
-# $ErrorActionPreference is Stop, and reg.exe prints even "The operation completed successfully"
-# on stderr, so success is judged by the exit code alone, with Continue in effect for the call.
-function Invoke-Native {
-    param([string]$FilePath, [string[]]$Arguments)
-    $saved = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try {
-        $lines = @(& $FilePath @Arguments 2>&1 | ForEach-Object { [string]$_ })
-        return [pscustomobject]@{ Code = $LASTEXITCODE; Output = $lines }
-    } finally {
-        $ErrorActionPreference = $saved
-    }
-}
-
 # True when the file is owned by BUILTIN\Administrators, SYSTEM, or the account this elevated
 # script runs as (compared by SID, so it works in every language). Same Hands writes its journal and
 # backup only from an elevated process, which owns them as Administrators (or as the creating
@@ -128,6 +113,46 @@ function Test-TrustedOwner {
         return ($sid -eq 'S-1-5-32-544' -or $sid -eq 'S-1-5-18' -or $sid -eq $me)
     } catch {
         return $false
+    }
+}
+
+# --- Logging ---------------------------------------------------------------------------------
+$logDir = Join-Path $ProgramData 'samehands'
+# Same Hands makes this folder, with rights that keep other programs out. Without it there is no log: one
+# made here could be filled by anybody, and Same Hands would trust it later.
+$script:LogFile = $null
+if ((Test-Path -LiteralPath $logDir) -and (Test-TrustedOwner -Path $logDir)) {
+    $script:LogFile = Join-Path $logDir ('restore-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+}
+$script:Problems = New-Object System.Collections.ArrayList
+
+function Write-Step {
+    param([string]$Message)
+    $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
+    Write-Host $line
+    if ($script:LogFile) { try { Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8 } catch { } }
+}
+
+function Add-Problem {
+    param([string]$Message)
+    [void]$script:Problems.Add($Message)
+    Write-Step "  ! $Message"
+}
+
+# Run reg.exe or schtasks.exe and return its exit code and output lines. Windows PowerShell 5.1
+# turns every stderr line of a redirected native command into a terminating error while
+# $ErrorActionPreference is Stop, and reg.exe prints even "The operation completed successfully"
+# on stderr, so success is judged by the exit code alone, with Continue in effect for the call.
+function Invoke-Native {
+    param([string]$FilePath, [string[]]$Arguments)
+    $FilePath = Join-Path $System32 $FilePath
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lines = @(& $FilePath @Arguments 2>&1 | ForEach-Object { [string]$_ })
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Output = $lines }
+    } finally {
+        $ErrorActionPreference = $saved
     }
 }
 
@@ -227,7 +252,7 @@ function Set-ScancodeMap {
 }
 
 Write-Step "restore-keyboard starting (user $User)."
-Write-Step "Log: $($script:LogFile)"
+if ($script:LogFile) { Write-Step "Log: $($script:LogFile)" }
 
 # --- 1. Signal the stop event ----------------------------------------------------------------
 try {
@@ -285,8 +310,8 @@ try {
 
 # --- 4. Restore the Scancode Map -------------------------------------------------------------
 # Order: the backup .reg (exact original) first, then the journal's original hex, then leave it be.
-$backupReg = Join-Path $env:ProgramData 'samehands\machine\scancode-map-original.reg'
-$journal = Join-Path $env:ProgramData 'samehands\machine\journal.json'
+$backupReg = Join-Path $ProgramData 'samehands\machine\scancode-map-original.reg'
+$journal = Join-Path $ProgramData 'samehands\machine\journal.json'
 $mapResult = 'none'   # one of: restored, none, manual, failed
 
 function Restore-FromJournal {

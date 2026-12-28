@@ -10,7 +10,7 @@ use crate::ui::shortcuts::List;
 use crate::ui::status::{Dialog, Purpose};
 use eframe::egui::{
     self, Align, CentralPanel, Context, Frame, LayerId, Layout, Margin, ModalResponse, Order, Panel, Pos2,
-    Rect, Shape, Stroke, Ui,
+    Rect, Shape, Stroke, Ui, UiBuilder,
 };
 use samehands_config::edit::Op;
 use samehands_host::switch::{Power, Wanted, translates};
@@ -98,21 +98,27 @@ impl<H: Host> App<H> {
             .frame(tabs)
             .resizable(false)
             .show_separator_line(false)
-            .show(ui, |ui| self.tabs(ui));
+            .show(ui, |ui| part(ui, "tabs", |ui| self.tabs(ui)));
         self.show_toast(ui);
         let body = Frame::new().fill(p.back).inner_margin(Margin { left: 24, right: 12, top: 2, bottom: 0 });
         match self.page {
             Page::Setup => {
-                CentralPanel::default().frame(body).show(ui, |ui| self.setup_page(ui));
+                CentralPanel::default()
+                    .frame(body)
+                    .show(ui, |ui| part(ui, "setup", |ui| self.setup_page(ui)));
             }
             Page::Shortcuts => {
                 self.link = Link::default();
                 self.editor_panel(ui);
-                CentralPanel::default().frame(body).show(ui, |ui| self.shortcuts_page(ui));
+                CentralPanel::default()
+                    .frame(body)
+                    .show(ui, |ui| part(ui, "shortcuts", |ui| self.shortcuts_page(ui)));
                 self.connect(ui);
             }
             Page::Terminals => {
-                CentralPanel::default().frame(body).show(ui, |ui| self.terminals_page(ui));
+                CentralPanel::default()
+                    .frame(body)
+                    .show(ui, |ui| part(ui, "terminals", |ui| self.terminals_page(ui)));
             }
         }
         self.dialogs(ui.ctx());
@@ -313,6 +319,12 @@ impl<H: Host> App<H> {
         ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, palette(ui).line));
         ui.add_space(10.0);
     }
+}
+
+/// A part of the window. Others come and go beside it, such as a message or the editor. egui counts them, and what
+/// is in here would be something new to it each time: the focus, the text cursor and a click would be lost.
+pub(crate) fn part(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {
+    ui.scope_builder(UiBuilder::new().scope_id(egui::Id::unique(("part", name))), add);
 }
 
 fn wanted(model: &Model) -> Wanted {

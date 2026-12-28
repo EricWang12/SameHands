@@ -1,8 +1,11 @@
 //! Elevation for admin commands (`turn-on`, `scancode-map apply`, `install`, …): the CLI re-runs
-//! itself with "runas" and the settings app runs the CLI next to it; the child writes its output to a
-//! temp file, which the parent shows.
+//! itself with "runas" and the settings app runs the CLI next to it. What the child has to say goes into
+//! a file that only administrators can write, and the parent shows it. Never into a file that the parent
+//! names: other programs of the user could turn that name into any file on the computer.
 
-use crate::util::{OwnedHandle, wide};
+use crate::util::{OwnedHandle, now_ms, user_sid, wide};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
@@ -31,13 +34,44 @@ pub fn run_elevated(args: &[String]) -> Result<(i32, String), String> {
     run_elevated_exe(&std::env::current_exe().map_err(|e| e.to_string())?, args)
 }
 
-/// Run Same Hands' CLI at `exe` elevated with `args` plus `--elevated-output <file>`, and wait.
-pub fn run_elevated_exe(exe: &std::path::Path, args: &[String]) -> Result<(i32, String), String> {
-    let out = std::env::temp_dir().join(format!("samehands-elevated-{}.txt", std::process::id()));
-    let _ = std::fs::remove_file(&out);
+/// The elevated child failed and could not leave its answer either.
+pub const NO_ANSWER: i32 = 97;
+
+fn answer_path() -> PathBuf {
+    crate::paths::shared_dir().join("last-command.txt")
+}
+
+/// The elevated child: leave `text` for the process that asked with this `id`.
+pub fn answer(id: &str, text: &str) -> Result<(), String> {
+    crate::shared_folder::protect()?;
+    write_answer(&answer_path(), id, text).map_err(|e| e.to_string())
+}
+
+/// The first line says whose answer it is: there is one file, and the last one may still be there.
+fn write_answer(path: &Path, id: &str, text: &str) -> std::io::Result<()> {
+    // A new file, never through a link that was there before.
+    let _ = std::fs::remove_file(path);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(format!("{id}\n{text}").as_bytes())
+}
+
+fn read_answer(path: &Path, id: &str) -> String {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    text.split_once('\n')
+        .filter(|(whose, _)| *whose == id)
+        .map(|(_, said)| said.to_string())
+        .unwrap_or_default()
+}
+
+/// Run Same Hands' CLI at `exe` elevated with `args`, and wait. It also learns which account asks: with a
+/// standard account it is an administrator who types a password, and the child runs as that administrator.
+pub fn run_elevated_exe(exe: &Path, args: &[String]) -> Result<(i32, String), String> {
+    let id = format!("{}-{}", std::process::id(), now_ms());
     let mut params: Vec<String> = args.iter().map(|a| quote(a)).collect();
-    params.push("--elevated-output".into());
-    params.push(quote(&out.to_string_lossy()));
+    params.extend(["--elevated-answer".into(), id.clone()]);
+    if let Some(sid) = user_sid() {
+        params.extend(["--elevated-for".into(), sid]);
+    }
     let params = params.join(" ");
     let verb = wide("runas");
     let file = wide(&exe.to_string_lossy());
@@ -63,14 +97,32 @@ pub fn run_elevated_exe(exe: &std::path::Path, args: &[String]) -> Result<(i32, 
     let mut code = 1u32;
     // SAFETY: valid process handle.
     unsafe { GetExitCodeProcess(h.0, &mut code) };
-    let text = std::fs::read_to_string(&out).unwrap_or_default();
-    let _ = std::fs::remove_file(&out);
-    Ok((code as i32, text))
+    let path = answer_path();
+    let said = match code as i32 {
+        NO_ANSWER => format!(
+            "Same Hands cannot use the folder {}. Another program may have a file in it open.\n",
+            crate::paths::shared_dir().display()
+        ),
+        _ => read_answer(&path, &id),
+    };
+    Ok((code as i32, said))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::quote;
+    use super::*;
+
+    #[test]
+    fn an_answer_is_only_for_the_process_that_asked() {
+        let path = std::env::temp_dir().join(format!("samehands-answer-{}.txt", std::process::id()));
+        write_answer(&path, "1-5", "copied\nstarted\n").unwrap();
+        assert_eq!(read_answer(&path, "1-5"), "copied\nstarted\n");
+        assert_eq!(read_answer(&path, "2-9"), "");
+        write_answer(&path, "2-9", "").unwrap();
+        assert_eq!((read_answer(&path, "1-5"), read_answer(&path, "2-9")), (String::new(), String::new()));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read_answer(&path, "2-9"), "");
+    }
 
     #[test]
     fn arguments_arrive_as_they_were_sent() {

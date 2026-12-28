@@ -1,6 +1,6 @@
 //! Changing one shortcut, or adding one: press the keys, choose what they do and where.
 
-use crate::app::App;
+use crate::app::{App, part};
 use crate::host::Host;
 use crate::icons;
 use crate::mix::Mix;
@@ -263,21 +263,24 @@ impl<H: Host> App<H> {
         }
         let p = palette(ui);
         let frame = Frame::new().fill(p.card).inner_margin(Margin::symmetric(20, 16));
-        Panel::right("editor").frame(frame).resizable(false).exact_size(352.0).show(ui, |ui| {
-            let mut end = ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.recording().is_none();
-            // What happens next stays in view, however long the form gets.
-            let foot = Frame::new().inner_margin(Margin { top: 10, ..Margin::ZERO });
-            Panel::bottom("editor-foot").frame(foot).resizable(false).show(ui, |ui| end |= self.foot(ui));
-            end |= self.header(ui);
-            let mut record = None;
-            let form = ScrollArea::vertical().auto_shrink(false);
-            form.show(ui, |ui| self.form(ui, &mut record));
-            if end {
-                self.close_editor();
-            } else if let Some(what) = record {
-                self.record(what);
-            }
-        });
+        let panel = Panel::right("editor").frame(frame).resizable(false).exact_size(352.0);
+        panel.show(ui, |ui| part(ui, "editor", |ui| self.details(ui)));
+    }
+
+    fn details(&mut self, ui: &mut Ui) {
+        let mut end = ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.recording().is_none();
+        // What happens next stays in view, however long the form gets.
+        let foot = Frame::new().inner_margin(Margin { top: 10, ..Margin::ZERO });
+        Panel::bottom("editor-foot").frame(foot).resizable(false).show(ui, |ui| end |= self.foot(ui));
+        end |= self.header(ui);
+        let mut record = None;
+        let form = ScrollArea::vertical().auto_shrink(false);
+        form.show(ui, |ui| self.form(ui, &mut record));
+        if end {
+            self.close_editor();
+        } else if let Some(what) = record {
+            self.record(what);
+        }
     }
 
     fn recording(&self) -> Option<Recording> {

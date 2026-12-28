@@ -237,6 +237,8 @@ pub fn load_and_compile(
 ) -> Loaded {
     let mut read_diags = Vec::new();
     let mut user = Vec::new();
+    // There, but not to be read: (how many were read before it, the file).
+    let mut unread: Vec<(usize, String, FileKind)> = Vec::new();
     for f in files(root) {
         match read(&f.path) {
             Ok(text) => user.push(SourceFile::new(f.name.clone(), f.kind, text)),
@@ -254,11 +256,13 @@ pub fn load_and_compile(
             }
             Err(ReadError::Refused(why)) => {
                 read_diags.push(Diag::new("SH2008", Severity::Error, why).at(&f.name, (0, 0)));
+                unread.push((user.len(), f.name.clone(), f.kind));
             }
             Err(ReadError::Io(why)) => {
                 read_diags.push(
                     Diag::new("SH2008", Severity::Error, format!("cannot read: {why}")).at(&f.name, (0, 0)),
                 );
+                unread.push((user.len(), f.name.clone(), f.kind));
             }
         }
     }
@@ -275,12 +279,19 @@ pub fn load_and_compile(
             lg.store(&s.name, &s.text);
         }
     }
-    if rejected_user.is_empty() {
+    if rejected_user.is_empty() && unread.is_empty() {
         return Loaded { output: first, read_diags, used_last_good };
     }
-    // A rejected file is replaced by its last-good copy, or left out (lower layers apply).
+    // A rejected or unreadable file is replaced by its last-good copy, or left out (lower layers apply).
     let mut subst = Vec::new();
-    for (i, s) in user.iter().enumerate() {
+    for i in 0..=user.len() {
+        for (_, name, kind) in unread.iter().filter(|(before, ..)| *before == i) {
+            if let Some(text) = lg.get(name) {
+                subst.push(SourceFile::new(name.clone(), *kind, text.clone()));
+                used_last_good.push(name.clone());
+            }
+        }
+        let Some(s) = user.get(i) else { break };
         if !rejected_user.contains(&i) {
             subst.push(s.clone());
         } else if let Some(text) = lg.get(&s.name) {
@@ -359,16 +370,19 @@ mod tests {
         let d = dir("good");
         let root = ConfigRoot { path: d.0.clone(), chosen_by: "test", overlay: None };
         let mut good = LastGood::new(Some(d.0.join("last-good")));
-        let mut load = |text: &str| {
+        let mut load = |text: &[u8]| {
             std::fs::write(root.main_file(), text).unwrap();
             let facts = HostFacts::on(samehands_core::Os::Linux);
             load_and_compile(&root, read_plain, &facts, &AdvisoryFacts::default(), 1, false, Some(&mut good))
         };
-        let l = load("version = 1\n[bind]\n\"cmd+j\" = \"edit.copy\"\n");
+        let l = load(b"version = 1\n[bind]\n\"cmd+j\" = \"edit.copy\"\n");
         assert_eq!((l.error_count(), l.used_last_good.len()), (0, 0));
-        let l = load("version = 1\n[bind\n");
-        assert!(l.error_count() > 0 && l.first_config_error().is_some());
-        assert_eq!(l.used_last_good, ["samehands.toml"]);
+        // Not TOML, and not even text.
+        for broken in [&b"version = 1\n[bind\n"[..], &b"version = 1\n# caf\xe9\n"[..]] {
+            let l = load(broken);
+            assert!(l.error_count() > 0 && l.first_config_error().is_some());
+            assert_eq!(l.used_last_good, ["samehands.toml"]);
+        }
         // The next start of the program knows it too.
         assert!(LastGood::new(Some(d.0.join("last-good"))).get("samehands.toml").is_some());
     }

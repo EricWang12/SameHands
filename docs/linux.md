@@ -1,13 +1,16 @@
 # Same Hands on Ubuntu
 
-For Ubuntu 24.04 and newer with its own desktop, GNOME.
+For Ubuntu 24.04 to 26.04 with its own desktop, GNOME.
+
+**There is no download yet.** This version still needs more tests; the page says how it works so far.
 
 ## Install
 
-Download the `.deb` file from [Releases](../../../releases), then, in the folder it is in:
+To try it before it is ready, build the package yourself ([what you need](../CONTRIBUTING.md)):
 
 ```sh
-sudo apt install ./samehands_0.1.0_amd64.deb
+packaging/linux/build-deb.sh
+sudo apt install ./target/package/samehands_0.1.0_amd64.deb
 ```
 
 Open **Same Hands**, turn it on, then log out and in once.
@@ -16,7 +19,7 @@ Open **Same Hands**, turn it on, then log out and in once.
 
 - **Both Shift keys and Esc** let go of every key. Twice within three seconds pauses Same Hands, and twice more resumes it.
 - With the mouse: the hand at the top of the screen, then **Pause** or **Quit**.
-- On a text console (Ctrl+Alt+F3) Same Hands does not touch the keyboard. Sign in there and run `samehands turn-off`.
+- On a text console Same Hands does not touch the keyboard. Ctrl+Alt+F3 always leads to one, with the keys that have these names on them (on some keyboards with Fn). Sign in there and run `samehands turn-off`.
 
 If Ctrl or another of these keys seems to stay down, press it once more, or both Shift keys and Esc. The desktop of Ubuntu 24.04 can miss that such a key came up, with and without Same Hands. In our tests 26.04 did not.
 
@@ -45,6 +48,10 @@ What an app knows itself, such as ⌘C or ⌘F, arrives as its own Ctrl shortcut
 
 The **Shortcuts** page lists all of them. There you can also change them.
 
+## Several keyboards
+
+Once you have typed on more than one, the **Setup** page lists them. Same Hands leaves alone each one you untick: it does not read it, and every key works as without Same Hands. Two keyboards of the same model go together.
+
 ## In a terminal
 
 | Command | |
@@ -59,12 +66,13 @@ Your settings are in `~/.config/samehands`. What the engine did is in `journalct
 
 ## What it can see
 
-The engine reads the keyboard, so it is careful with it. Only the engine has the right to, not you and not your other programs; it keeps nothing, sends nothing and never goes online. The extension in the desktop tells it which app is in front: the app's name and process, no titles.
+The engine reads the keyboard, so it is careful with it. Your other programs do not get the right to; that does not stop malicious software that already runs under your account. The engine keeps no keys, sends nothing and never goes online. It works only while your own desktop is on the screen. It only remembers which keyboards you have typed on, for the list in the window. The extension in the desktop tells it which app is in front: the app's name and process, no titles.
 
 ## What is different from Windows
 
 - Only GNOME works, with Wayland or X11. On another desktop Same Hands says so and leaves the keyboard alone.
 - In VS Code and Cursor, ⌘C sends Ctrl+Insert everywhere, because their terminal is not a window of its own. ⌘V sends Ctrl+V.
+- On a computer that is set up for two people at once, each with a screen and a keyboard, Same Hands leaves all keyboards alone.
 - A shortcut cannot type text: a virtual keyboard has keys, not letters.
 
 As on Windows, shortcuts go by the places of the keys on a US keyboard: on a French one, ⌘A is where ⌘Q is on a US one.

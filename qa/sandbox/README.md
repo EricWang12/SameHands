@@ -14,11 +14,13 @@ One run builds the real binaries, starts a sandbox, installs Same Hands there, d
 | `.stage/` | generated, git-ignored | the binaries and scripts the sandbox sees, read-only |
 | `results/<yyyyMMdd-HHmmss>/` | generated, git-ignored | one folder per run |
 
+The checks also run on GitHub for every pull request (the job `install` in `.github/workflows/ci.yml`), without a sandbox: the computer there is made for one job and deleted after it.
+
 ## Safety interlocks
 
 - **Nothing runs on your PC except the build.** `run-sandbox-tests.ps1` runs `cargo`, writes under `qa\sandbox\` and starts Windows Sandbox. It never writes the registry, never creates tasks, never installs anything and never enables Windows features; it only prints how to turn Windows Sandbox on. It refuses to run inside the sandbox.
-- **`inside.ps1` refuses to run outside Windows Sandbox.** It checks that both `%USERNAME%` and the process token are `WDAGUtilityAccount` (the sandbox's account) before it does anything, and exits 2 otherwise.
-- **The end-to-end driver has its own lock.** `samehands-e2e.exe` refuses (exit 2) unless `USERNAME` is `WDAGUtilityAccount` and `SAMEHANDS_E2E_SANDBOX=1`. `inside.ps1` sets that variable only in the environment of the driver's process.
+- **`inside.ps1` refuses to run on a computer that is kept.** It checks that both `%USERNAME%` and the process token are `WDAGUtilityAccount` (the sandbox's account), or that the computer is one of GitHub Actions (`runneradmin`, `GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted`), before it does anything, and exits 2 otherwise.
+- **The end-to-end driver has its own lock.** `samehands-e2e.exe` refuses (exit 2) unless the same holds and `SAMEHANDS_E2E_SANDBOX=1`. `inside.ps1` sets that variable only in the environment of the driver's process.
 - **The test daemon is never installed.** `samehandsd-e2e.exe` (samehandsd built with the `e2e` cargo feature, which treats tagged injected input as physical) is staged for the driver only. Check C11 fails if any `*e2e*` file lands in Program Files, and checks that the installed `samehandsd.exe` is byte-identical to the normal release build.
 - **The sandbox is locked down.** Networking, vGPU, audio and video input, clipboard and printer redirection are disabled. The stage is mapped read-only; only the run's results folder is writable.
 - **Nothing persists.** At the end `inside.ps1` shuts the sandbox down, which discards it (unless `-KeepOpen`). Closing the sandbox window at any time does the same.
@@ -119,6 +121,8 @@ A check is `pass`, `fail` or `skip`. Every assertion inside a check is listed as
 | C12–C14 | `stop` (samehandsd gone within 10 s, task kept), `start` (running again within 10 s), `stop` again |
 | E01 | `samehands-e2e.exe run --bin C:\samehands-run\bin --out … --suite input,windows,safety,recovery`: exit 0, a report with passing checks and none failed, no Same Hands process left behind; every driver check folded in |
 | U01 | `uninstall`: task and Program Files gone, no process, both registry keys exactly at the baseline, your configuration kept |
+| U02 | `turn-on`, as the app does it, from a folder like the download, with `ProgramFiles`, `ProgramData`, `SystemDrive` and `USERNAME` pointing elsewhere: everything still goes to the right places, the Start menu opens the app, other accounts cannot read the logs. Then the installed `samehands.exe uninstall`: only that program is left, under another name, and Windows deletes it and the folder at the restart |
+| U03 | `turn-on` when the installation cannot work: the map it wrote goes again and nothing waits for a restart. If another tool had written the same map before, that one stays |
 | F01 | a foreign map (Caps Lock → Left Ctrl, `… 1D003A00 …`): `apply` writes both entries, journals and backs up the foreign bytes; `uninstall` restores them byte for byte |
 | F02 | without a journal, `scancode-map remove` refuses (nonzero exit, points to `--force`) and leaves a foreign map alone; `remove --force` deletes it |
 | R01 | `apply` + `install` + hotkeys off, then the installed `restore-keyboard.ps1 -NonInteractive -User … -LocalAppData …`: exit 0, samehandsd gone, task gone, map and Toggle values back at the baseline, a restore log written, told to Restart |

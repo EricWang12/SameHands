@@ -12,7 +12,7 @@ Tell us the version, what an attacker could do, and the steps to get there. Only
 
 - It looks at each key to decide which shortcut it belongs to, and forgets it.
 - Logs hold shortcuts and kinds of keys ("a letter"), never the text you type.
-- It never goes online. No program of Same Hands contains networking code, and a check on every change refuses it.
+- It never goes online. No program of Same Hands has code to go online, and a check on every change refuses the usual libraries for it. On Ubuntu it talks to the desktop over D-Bus, inside the computer.
 - To tell a terminal from the editor around it, it asks an app on Windows for the type of the field that has the keyboard, never for its text. On Ubuntu, its extension in the desktop tells it which app is in front: the name and the process, no titles.
 
 ## What it changes on your computer
@@ -29,7 +29,7 @@ On Windows:
 | Logs and a few small files of its own, in `%ProgramData%\samehands` and `%LOCALAPPDATA%\samehands` | `--purge` deletes the logs; you can delete the rest |
 | Windows' hotkeys for switching the input language, only if you run `samehands setup --disable-input-hotkeys` | `samehands setup --undo` |
 
-On Ubuntu:
+On Ubuntu, where there is no download yet:
 
 | Change | Undone by |
 |---|---|
@@ -37,16 +37,20 @@ On Ubuntu:
 | Its engine has the group `input`, so it can read keyboards and you do not have to join that group; the group can also make a virtual keyboard (`/dev/uinput`) | removing it |
 | The service and the extension are on, for you alone | switching it off |
 | Your settings, in `~/.config/samehands` | you: they are kept |
-| Copies of settings that worked, in `~/.local/state/samehands` | you: they are kept |
+| Copies of settings that worked, and a list of the keyboards you have typed on, in `~/.local/state/samehands` | you: they are kept |
 
 How to switch it off, remove it, or get the keyboard back without Same Hands is in the guides for [Windows](docs/guide.md#if-the-keyboard-misbehaves) and [Ubuntu](docs/linux.md#if-you-cannot-type).
 
 ## What protects it
 
-- The programs are in folders that only an administrator can change, so nothing else can slip in and borrow their rights.
-- The settings file is treated as untrusted: it can choose shortcuts, but it cannot start programs.
+- The programs are in folders that only an administrator can change, so nothing else can slip in and borrow their rights. Its programs ask Windows where these folders are, and trust no variable that another program could have set.
+- The engine's logs and its copies of your settings can be read by you and by administrators, not by other accounts on the computer.
+- The settings file cannot start programs by itself. But a shortcut can type text and press keys, in any window, also one that runs as administrator. Treat a settings file from somebody else like a script: read it first.
 - The window you see runs with your normal rights. Only the part that handles the keys, and installing, run as administrator.
-- On Ubuntu only the installation needs an administrator. The engine has your rights and that one group, which it uses only to open keyboards and to make its own. No other program gets keys from it, except the window while it is in front and records a shortcut.
+- On Ubuntu only the installation needs an administrator. The engine has your rights and that one group, which it uses only to open keyboards and to make its own. It hands keys to no other program, except to the window while it is in front and records a shortcut.
+- On Ubuntu the engine works only while your own desktop is on the screen. If other accounts are signed in, at the computer or over the network, theirs gets none of your keys and types nothing for you.
+- One limit there: if somebody else was at the same screen before you and is still signed in, their account could keep the keyboard from working until you restart the computer. It could not read what you type.
+- None of this protects you from malicious software that already runs under your own account.
 
 The details are in [the design](docs/design.md#8-safety-and-privacy) and, for Ubuntu, in [One app, three systems](docs/platforms.md#ubuntu).
 

@@ -83,6 +83,8 @@ pub struct CompileOutput {
     pub config: Arc<EngineConfig>,
     /// Whose shortcuts the user is used to. With Windows' own the engine translates nothing.
     pub habits: Convention,
+    /// The ids of the keyboards to leave alone. Always empty where the system cannot tell them apart.
+    pub left_out: Vec<String>,
     pub diagnostics: Vec<Diag>,
     /// Files rejected at file granularity (the caller substitutes their last-good copy).
     pub rejected: Vec<usize>,
@@ -881,6 +883,7 @@ impl<'a> Compiler<'a> {
                 ContextInfo { name: c.name.clone(), chain, mode: c.mode, terminal: c.terminal }
             })
             .collect();
+        let left_out = self.left_out(models);
         let config = EngineConfig {
             generation,
             host: self.host,
@@ -895,6 +898,7 @@ impl<'a> Compiler<'a> {
         CompileOutput {
             config: Arc::new(config),
             habits,
+            left_out,
             diagnostics: self.diags,
             rejected,
             keyboard: kbo,
@@ -905,6 +909,26 @@ impl<'a> Compiler<'a> {
     }
 
     // ---------------------------------------------------------------------------------------------
+
+    /// The keyboards that are left alone: about each, the last file that says something counts.
+    fn left_out(&mut self, models: &[FileModel]) -> Vec<String> {
+        let mut out: Vec<&DevicePart> = Vec::new();
+        for d in models.iter().flat_map(|m| &m.devices).filter(|d| d.enabled.is_some()) {
+            out.retain(|o| !o.id.eq_ignore_ascii_case(&d.id));
+            if d.enabled == Some(false) {
+                out.push(d);
+            }
+        }
+        if self.host == Os::Linux {
+            return out.into_iter().map(|d| d.id.clone()).collect();
+        }
+        if let Some(d) = out.first() {
+            let msg =
+                format!("this system cannot tell keyboards apart: the device {} is not left alone", d.id);
+            self.diag_at("SH6015", Severity::Info, msg, d.origin);
+        }
+        Vec::new()
+    }
 
     fn merge_catalog(&mut self, models: &[FileModel], habits: Convention) {
         let mut decl = 0usize;

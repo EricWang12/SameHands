@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icon.svg" width="112" alt="The Same Hands icon: a hand on a keyboard, half orange and half blue"></p>
 <h1 align="center">Same Hands</h1>
-<p align="center"><b>Your shortcuts, on every computer.</b><br>Free and open source. For Windows and Ubuntu; the Mac version is waiting for its first test.</p>
+<p align="center"><b>Your shortcuts, on every computer.</b><br>Built for people with more than one OS.<br>Free and open source. Ready for Windows 11; Ubuntu and the Mac come next.</p>
 <p align="center"><a href="#install">Install</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/profiles/mac-on-windows.md">Every shortcut</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 <p align="center"><a href="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml"><img src="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml/badge.svg" alt="Checks"></a> <a href="https://github.com/EricWang12/SameHands/releases/latest"><img src="https://img.shields.io/github/v/release/EricWang12/SameHands" alt="Latest release"></a> <a href="#more"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-blue" alt="License: MIT or Apache 2.0"></a></p>
 
@@ -17,7 +17,7 @@ It is not a key remapper: it brings the whole shortcut experience with you.
 | Computer | Status |
 |---|---|
 | **Windows 11** | Ready: Mac shortcuts on a Mac or a Windows keyboard, and Windows shortcuts on a Mac keyboard |
-| **Ubuntu 24.04 and newer** | New: the same, in Ubuntu's own desktop (GNOME). Tested in virtual machines so far |
+| **Ubuntu** | Next: it runs in test machines, and there is [no download yet](docs/linux.md) |
 | **Mac** | Written, but nobody has run it on a Mac yet: [help to test it](docs/mac.md) |
 
 ## On Windows today
@@ -52,8 +52,6 @@ You need Windows 11 on a 64-bit Intel or AMD PC.
 3. Restart once.
 
 The programs are not signed yet, so Windows may show a warning. Choose **More info**, then **Run anyway**.
-
-On Ubuntu, [install the package](docs/linux.md#install), then log out and in once.
 
 ## Is it safe to try?
 

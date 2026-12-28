@@ -1,7 +1,7 @@
 //! From the keys of the keyboards to what is typed instead: the engine, with the places of the keys in
 //! front of it.
 
-use crate::sys::{self, Event, kind};
+use crate::sys::{self, Event, Keys, kind};
 use samehands_core::binding::{Call, Script};
 use samehands_core::context::ContextView;
 use samehands_core::normalize::Places;
@@ -34,11 +34,14 @@ pub struct Translator {
     engine: Engine,
     places: Places,
     ops: OutBuf,
+    /// The keys that are down on the keyboards.
+    down: Keys,
 }
 
 impl Translator {
     pub fn new(cfg: Arc<EngineConfig>) -> Translator {
-        Translator { engine: Engine::new(cfg), places: Places::default(), ops: OutBuf::new() }
+        let (places, ops, down) = (Places::default(), OutBuf::new(), Keys::NONE);
+        Translator { engine: Engine::new(cfg), places, ops, down }
     }
 
     /// A key of a keyboard, with 1 as its value when it goes down, 0 when it comes up, and 2 when it
@@ -46,6 +49,18 @@ impl Translator {
     pub fn key(&mut self, e: &Event, context: ContextView, work: &mut Vec<Work>) {
         debug_assert_eq!(e.kind, kind::KEY);
         let (up, repeats) = (e.value == 0, e.value == 2);
+        self.down.set(e.code, !up);
+        if let Some(keys) = self.console(e.code).filter(|_| !up) {
+            if !repeats {
+                // The mask, so that no key counts as pressed alone when it comes up.
+                work.push(Work::Mask);
+                self.control(Control::HardRelease, work);
+                work.push(Work::AllUp);
+                work.extend(keys.map(|code| Work::Key { code, down: true }));
+                work.extend(keys.map(|code| Work::Key { code, down: false }));
+            }
+            return;
+        }
         let Some(key) = Key::from_evdev(e.code) else {
             // Brightness, mail, the eject key…: nothing here has a rule for them.
             if !repeats {
@@ -58,6 +73,16 @@ impl Translator {
         self.engine.on_key(input, context, &mut self.ops);
         // Our keyboard's key is still down, and the desktop repeats it by itself.
         self.take((!repeats).then_some(Work::Key { code: input.os_key.evdev(), down: !up }), work);
+    }
+
+    /// Ctrl+Alt+F1 to F12 lead to the text consoles: the way out when nothing else works. So they go by what
+    /// is printed on the keys, and no layout, no shortcut and no pause is asked. The result is what to press.
+    fn console(&self, code: u16) -> Option<[u16; 3]> {
+        const CTRL: [u16; 2] = [29, 97];
+        const ALT: [u16; 2] = [56, 100];
+        let held = |keys: [u16; 2]| keys.into_iter().any(|k| self.down.has(k));
+        let leads_there = matches!(code, 59..=68 | 87 | 88) && held(CTRL) && held(ALT);
+        leads_there.then_some([CTRL[0], ALT[0], code])
     }
 
     pub fn control(&mut self, c: Control, work: &mut Vec<Work>) {
@@ -112,7 +137,9 @@ mod tests {
 
     fn hands(settings: &str, class: &str) -> Hands {
         let files = with_builtins(vec![SourceFile::new("samehands.toml", FileKind::User, settings)]);
-        let cfg = compile(&files, &HostFacts::on(Os::Linux), &AdvisoryFacts::default(), 1, false).config;
+        let output = compile(&files, &HostFacts::on(Os::Linux), &AdvisoryFacts::default(), 1, false);
+        assert_eq!(output.diagnostics.iter().map(|d| &d.message).collect::<Vec<_>>(), [""; 0]);
+        let cfg = output.config;
         let facts = samehands_core::context::AppFacts { window_class: class.into(), ..Default::default() };
         let (id, _, flags, _) = cfg.resolver.resolve(&facts);
         let context = ContextView { id, flags, generation: cfg.generation };
@@ -138,6 +165,7 @@ mod tests {
         let text = |w: &Work| match w {
             Work::Key { code, down } => format!("{}{code}", if *down { "+" } else { "-" }),
             Work::Mask => "mask".into(),
+            Work::AllUp => "up".into(),
             other => format!("{other:?}"),
         };
         work.iter().map(text).collect::<Vec<_>>().join(" ")
@@ -182,6 +210,34 @@ mod tests {
         h.translator.control(Control::TogglePause, &mut work);
         assert_eq!(h.press("+125 +46 -46 -125"), "+97 +46 -46 -97");
         assert!(matches!(h.translator.run_mode(), RunMode::Paused(_)));
+    }
+
+    /// Whatever the layout and the shortcuts are, and while paused: it is the way out.
+    #[test]
+    fn the_text_consoles_can_always_be_reached() {
+        for keyboard in ["apple", "pc"] {
+            for habits in ["mac", "windows"] {
+                for paused in [false, true] {
+                    let settings = format!(
+                        "version = 1\n[profile]\nkeyboard = \"{keyboard}\"\nshortcuts = \"{habits}\"\n"
+                    );
+                    let what = format!("{keyboard} {habits} {paused}");
+                    let mut h = hands(&settings, "");
+                    if paused {
+                        h.translator.control(Control::TogglePause, &mut Vec::new());
+                    }
+                    // Ctrl and Alt on the left, then on the right.
+                    for [ctrl, alt] in [[29, 56], [97, 100]] {
+                        h.press(&format!("+{ctrl} +{alt}"));
+                        let typed = h.press("+61 *61");
+                        assert!(typed.starts_with("mask "), "{what}: {typed}");
+                        assert!(typed.ends_with("up +29 +56 +61 -29 -56 -61"), "{what}: {typed}");
+                        assert!(!h.press(&format!("-61 -{alt} -{ctrl}")).contains('+'), "{what}");
+                    }
+                    assert_eq!(h.press("+61 -61").matches("+29").count(), 0, "{what}: alone it is a key");
+                }
+            }
+        }
     }
 
     #[test]

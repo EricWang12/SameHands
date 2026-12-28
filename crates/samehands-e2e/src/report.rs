@@ -103,7 +103,9 @@ struct ReportJson<'a> {
 }
 
 impl Report {
+    /// Also says it at once: if the driver hangs, the last line shows where.
     pub fn push(&mut self, c: Check) {
+        eprintln!("{:?} {} {} {}", c.outcome, c.suite, c.name, c.note);
         self.checks.push(c);
     }
 

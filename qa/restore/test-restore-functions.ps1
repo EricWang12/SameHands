@@ -14,7 +14,9 @@ $ErrorActionPreference = 'Stop'
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$tokens, [ref]$errors)
 if ($errors.Count -gt 0) { Write-Host "PARSE ERRORS in ${Script}: $($errors.Count)"; exit 1 }
-$wanted = @('Invoke-Native', 'Test-TrustedOwner', 'ConvertTo-ScancodeMapBytes', 'Get-MapEntries', 'Get-RestoreDecision', 'Read-BackupReg')
+# Invoke-Native and Get-ProgramDataFolder use it, as the script sets it.
+$System32 = [Environment]::SystemDirectory
+$wanted = @('Get-ProgramDataFolder', 'Invoke-Native', 'Test-TrustedOwner', 'ConvertTo-ScancodeMapBytes', 'Get-MapEntries', 'Get-RestoreDecision', 'Read-BackupReg')
 foreach ($name in $wanted) {
     $fn = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true) | Select-Object -First 1
     if ($null -eq $fn) { Write-Host "missing function $name"; exit 1 }
@@ -25,6 +27,26 @@ $script:pass = 0; $script:fail = 0
 function Check([string]$Name, [bool]$Ok) {
     if ($Ok) { $script:pass++; Write-Host "ok    $Name" } else { $script:fail++; Write-Host "FAIL  $Name" }
 }
+
+# --- An administrator's process must not follow what the user's programs can change
+$first = $ast.EndBlock.Statements[0].Extent.Text
+Check 'modules: only those of PowerShell, before any command runs' ($first -eq '$env:PSModulePath = "$PSHOME\Modules"')
+$usual = Get-ProgramDataFolder
+$saved = @{}
+foreach ($v in 'ProgramData', 'ALLUSERSPROFILE', 'SystemDrive', 'SystemRoot', 'PATH') {
+    $saved[$v] = [Environment]::GetEnvironmentVariable($v)
+    [Environment]::SetEnvironmentVariable($v, 'X:\planted')
+}
+try {
+    $changed = Get-ProgramDataFolder
+    $r0 = Invoke-Native -FilePath 'reg.exe' -Arguments @('query', 'HKCU\Keyboard Layout')
+} finally {
+    foreach ($v in $saved.Keys) { [Environment]::SetEnvironmentVariable($v, $saved[$v]) }
+}
+Check 'folders: ProgramData is found' (Test-Path -LiteralPath $usual -PathType Container)
+Check 'folders: changed variables change nothing' ($changed -eq $usual)
+Check 'folders: the script reads no such variable' (-not ($ast.Extent.Text -match '(?i)\$env:(ProgramData|ProgramFiles|SystemRoot|windir)'))
+Check 'Invoke-Native: Windows'' own program, whatever PATH says' ($r0.Code -eq 0)
 
 # --- Invoke-Native: a failing native call must not throw under Stop (the Windows PowerShell 5.1
 # behaviour that made a successful restore report failure).

@@ -37,9 +37,10 @@ const nameOf = window => appOf(window)?.get_name() ?? '';
 const describe = window =>
     window ? [window.get_wm_class() ?? '', Math.max(window.get_pid(), 0), nameOf(window)] : ['', 0, ''];
 
-// The window that the keys go to. In the overview and on the lock screen they go to the desktop.
+// The window that the keys go to. In the overview, on the lock screen, and in a dialog of the desktop itself,
+// such as the one that asks for an administrator's password, they go to the desktop.
 function frontWindow() {
-    if (Main.sessionMode.isLocked || Main.overview.visible)
+    if (Main.sessionMode.isLocked || Main.overview.visible || Main.actionMode === Shell.ActionMode.SYSTEM_MODAL)
         return null;
     return global.display.focus_window;
 }
@@ -101,6 +102,9 @@ export default class SameHandsExtension extends Extension {
         global.display.connectObject('notify::focus-window', look, this);
         Main.sessionMode.connectObject('updated', look, this);
         Main.overview.connectObject('showing', look, 'hidden', look, this);
+        // A dialog of the desktop opens and closes. It can open over a menu, and then only the focus moves.
+        Main.layoutManager.connectObject('system-modal-opened', look, this);
+        global.stage.connectObject('notify::is-grabbed', look, 'notify::key-focus', look, this);
         this._keyboard.connectObject('changed', () => this._tellKeyboard(), this);
         this._told = '';
         this._tellKeyboard();
@@ -111,6 +115,8 @@ export default class SameHandsExtension extends Extension {
         global.display.disconnectObject(this);
         Main.sessionMode.disconnectObject(this);
         Main.overview.disconnectObject(this);
+        Main.layoutManager.disconnectObject(this);
+        global.stage.disconnectObject(this);
         this._keyboard.disconnectObject(this);
         if (this._later)
             GLib.source_remove(this._later);

@@ -31,6 +31,7 @@ mod pretend {
                 working: true,
                 rival: false,
                 apple_keyboard: Some("USB"),
+                keyboards: Vec::new(),
                 computer: Computer { name: name(self.0).into(), note: "Detected, supported" },
             })
         }

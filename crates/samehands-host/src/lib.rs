@@ -4,6 +4,7 @@
 
 pub mod configio;
 pub mod icon;
+pub mod keyboards;
 pub mod record;
 pub mod switch;
 pub mod watchdog;

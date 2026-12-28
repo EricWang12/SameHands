@@ -17,8 +17,12 @@ struct Cli {
     /// Use another config root (default: %APPDATA%\samehands).
     #[arg(long, global = true)]
     config: Option<PathBuf>,
+    /// Set by the process that asked for administrator rights: leave the output for it (its number).
     #[arg(long, global = true, hide = true)]
-    elevated_output: Option<PathBuf>,
+    elevated_answer: Option<String>,
+    /// And the account that it runs as (a SID).
+    #[arg(long, global = true, hide = true)]
+    elevated_for: Option<String>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -162,6 +166,10 @@ pub fn main() -> i32 {
         return match elevate::run_elevated(&args) {
             Ok((code, text)) => {
                 print!("{text}");
+                // They belong to this account; the administrator may be another one.
+                if matches!(cli.cmd, Cmd::Uninstall { .. }) {
+                    give_back_hotkeys(&mut Out { buf: None });
+                }
                 code
             }
             Err(e) => {
@@ -170,10 +178,13 @@ pub fn main() -> i32 {
             }
         };
     }
-    let mut out = Out { buf: cli.elevated_output.as_ref().map(|_| String::new()) };
+    let mut out = Out { buf: cli.elevated_answer.as_ref().map(|_| String::new()) };
     let code = run(&cli, &mut out);
-    if let (Some(path), Some(buf)) = (&cli.elevated_output, &out.buf) {
-        let _ = std::fs::write(path, buf);
+    if let (Some(id), Some(buf)) = (&cli.elevated_answer, &out.buf) {
+        // The lines of a success say nothing new; those of a failure say why.
+        if elevate::answer(id, buf).is_err() && code != 0 {
+            return elevate::NO_ANSWER;
+        }
     }
     code
 }
@@ -248,13 +259,22 @@ fn run(cli: &Cli, out: &mut Out) -> i32 {
             }
         },
         Cmd::Setup { disable_input_hotkeys, undo } => setup(&root, *disable_input_hotkeys, *undo, out),
-        Cmd::TurnOn => match map_apply(&root, out) {
-            0 => install(&root, out),
-            code => code,
-        },
+        Cmd::TurnOn | Cmd::Install if is_another_account(cli.elevated_for.as_deref()) => {
+            // The task would start it for the administrator, not for the person at the keyboard.
+            out.line("Same Hands needs an account with administrator rights.");
+            out.line("If yours has them, turn off Administrator protection in Windows Security.");
+            out.line("Nothing was changed.");
+            1
+        }
+        Cmd::TurnOn => turn_on(&root, out),
         Cmd::TurnOff => stand_down(&root, out),
         Cmd::Install => install(&root, out),
-        Cmd::Uninstall { purge } => uninstall(&root, *purge, out),
+        Cmd::Uninstall { purge } => {
+            if cli.elevated_for.is_none() {
+                give_back_hotkeys(out);
+            }
+            uninstall(&root, *purge, out)
+        }
         Cmd::Start => match task::run() {
             Ok(()) => {
                 out.line("Same Hands started (logon task).");
@@ -495,16 +515,15 @@ fn map_remove(generated: &samehands_config::ScancodeMap, force: bool, out: &mut 
         out.line(format!("cannot change the registry: {e}"));
         return 1;
     }
-    journal.removed_map = st.active.as_ref().map(|m| scancode_map::hex(&m.encode()));
-    journal.removed_at = Some(util::unix_now());
-    journal.applied = None;
-    journal.applied_at = None;
+    let waits = journal.remove(st.active.as_ref(), util::unix_now());
     let _ = scancode_map::write_journal(&journal);
-    out.line(match journal.original {
-        Some(_) => "Restored the previous Scancode Map. Restart to finish.",
-        None => {
+    out.line(match (&journal.original, waits) {
+        (Some(_), true) => "Restored the previous Scancode Map. Restart to finish.",
+        (Some(_), false) => "Restored the previous Scancode Map.",
+        (None, true) => {
             "Removed the Scancode Map. Restart to finish; every key is what Windows makes of it again afterwards."
         }
+        (None, false) => "Removed the Scancode Map. Windows had not loaded it yet.",
     });
     0
 }
@@ -668,8 +687,51 @@ fn copy_bin(name: &str, from: &Path, to: &Path, out: &mut Out) -> bool {
     }
 }
 
-/// The settings app of the version before, when an update found it running.
-const OLD_SETTINGS_EXE: &str = "samehands-settings.old.exe";
+/// What a program is called from the moment it has to go while it runs: `samehands.exe` when it removes
+/// itself, or the settings app when it is open.
+const OLD_PROGRAM: &str = "old.exe";
+
+/// Was this process asked for by another account than the one it runs as?
+fn is_another_account(asked: Option<&str>) -> bool {
+    asked.is_some_and(|sid| util::user_sid().as_deref() != Some(sid))
+}
+
+/// The folder of this program, with the engine in it.
+fn programs_here() -> Result<PathBuf, String> {
+    let me = std::env::current_exe().map_err(|e| format!("cannot locate this executable: {e}"))?;
+    let here = me.parent().ok_or("cannot locate this executable")?;
+    if here.join("samehandsd.exe").exists() {
+        Ok(here.to_path_buf())
+    } else {
+        Err(format!("samehandsd.exe is not next to samehands.exe in {}", here.display()))
+    }
+}
+
+/// The keyboard map and the programs, or neither: a map alone would move the keys at the next start of
+/// Windows, with nothing there that makes shortcuts of them.
+fn turn_on(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
+    if let Err(e) = programs_here() {
+        out.line(e);
+        return 1;
+    }
+    let had_a_map = scancode_map::status().journal.is_some_and(|j| j.applied.is_some());
+    match map_apply(root, out) {
+        0 => {}
+        code => return code,
+    }
+    let code = install(root, out);
+    // Only what this run wrote. `map_apply` also succeeds without writing: another tool's map can be the one
+    // that is needed.
+    let wrote_one = || scancode_map::status().journal.is_some_and(|j| j.applied.is_some());
+    if code != 0 && !had_a_map && wrote_one() {
+        // Without its many lines: the settings app shows the last ones, which say why it failed.
+        let mut quiet = Out { buf: Some(String::new()) };
+        if map_remove(&samehands_config::ScancodeMap::default(), true, &mut quiet) != 0 {
+            out.line("The keyboard map is still there. Remove it with `samehands turn-off`.");
+        }
+    }
+    code
+}
 
 fn install(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
     if cfg!(debug_assertions) {
@@ -680,17 +742,13 @@ fn install(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
         return 1;
     }
     let dir = paths::install_dir();
-    let here = match std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
-        Some(p) => p,
-        None => {
-            out.line("cannot locate this executable");
+    let here = match programs_here() {
+        Ok(p) => p,
+        Err(e) => {
+            out.line(e);
             return 1;
         }
     };
-    if !here.join("samehandsd.exe").exists() {
-        out.line(format!("samehandsd.exe is not next to samehands.exe in {}", here.display()));
-        return 1;
-    }
     if coexist::process_running("samehandsd.exe") {
         out.line("stopping the running Same Hands…");
         stop_daemon(out);
@@ -699,7 +757,7 @@ fn install(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
         out.line(format!("cannot create {}: {e}", dir.display()));
         return 1;
     }
-    if let Err(e) = shared_folder::protect() {
+    if let Err(e) = shared_folder::protect().and_then(|_| shared_folder::protect_own_part()) {
         out.line(e);
         return 1;
     }
@@ -709,7 +767,8 @@ fn install(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
     // The settings app is optional here: the engine works without it.
     if here.join(paths::SETTINGS_EXE).exists() {
         // It may be the program that asked for this: a running .exe can be renamed, not replaced.
-        let (app, old) = (dir.join(paths::SETTINGS_EXE), dir.join(OLD_SETTINGS_EXE));
+        let app = dir.join(paths::SETTINGS_EXE);
+        let old = app.with_extension(OLD_PROGRAM);
         if here != dir && app.exists() {
             let _ = std::fs::remove_file(&old);
             let _ = std::fs::rename(&app, &old);
@@ -807,7 +866,8 @@ fn icon_path(dir: &Path, picture: &[u8]) -> PathBuf {
 /// Remove what this and earlier versions left in `dir` besides the programs.
 fn remove_leftovers(dir: &Path) {
     for file in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()) {
-        if file.extension().is_some_and(|e| e == "ico") || file.ends_with(OLD_SETTINGS_EXE) {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if name.ends_with(&format!(".{OLD_PROGRAM}")) || name.ends_with(".ico") {
             let _ = std::fs::remove_file(file);
         }
     }
@@ -840,6 +900,27 @@ fn stand_down(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
     code
 }
 
+/// Windows' hotkeys for the input language, if `setup --disable-input-hotkeys` turned them off.
+fn give_back_hotkeys(out: &mut Out) {
+    match setup_ops::undo_input_hotkeys() {
+        Ok(true) => out.line("restored the input-language hotkeys"),
+        Ok(false) => {}
+        Err(e) => out.line(format!("cannot restore the input-language hotkeys: {e}")),
+    }
+}
+
+/// Delete a program. While it runs (this one does), it cannot be deleted, but it can be renamed, and Windows
+/// deletes it at the restart. Not under its own name: a new one may be installed before the restart.
+fn remove_program(p: &Path) -> Result<&'static str, String> {
+    let Err(e) = std::fs::remove_file(p) else { return Ok("") };
+    let old = p.with_extension(OLD_PROGRAM);
+    let _ = std::fs::remove_file(&old);
+    match std::fs::rename(p, &old) {
+        Ok(()) if util::delete_at_restart(&old) => Ok(" (gone after the restart)"),
+        _ => Err(e.to_string()),
+    }
+}
+
 fn uninstall(root: &paths::ConfigRoot, purge: bool, out: &mut Out) -> i32 {
     let code = stand_down(root, out);
     let link = paths::start_menu_link();
@@ -847,16 +928,11 @@ fn uninstall(root: &paths::ConfigRoot, purge: bool, out: &mut Out) -> i32 {
         out.line(format!("removed  {}", link.display()));
     }
     let dir = paths::install_dir();
-    let me = std::env::current_exe().ok();
     for name in ["samehandsd.exe", "samehands.exe", paths::SETTINGS_EXE] {
         let p = dir.join(name);
-        if me.as_deref() == Some(p.as_path()) {
-            out.line(format!("left     {} (it is running this command; delete it afterwards)", p.display()));
-            continue;
-        }
         if p.exists() {
-            match std::fs::remove_file(&p) {
-                Ok(()) => out.line(format!("removed  {}", p.display())),
+            match remove_program(&p) {
+                Ok(when) => out.line(format!("removed  {}{when}", p.display())),
                 Err(e) => out.line(format!("cannot remove {}: {e}", p.display())),
             }
         }
@@ -877,7 +953,10 @@ fn uninstall(root: &paths::ConfigRoot, purge: bool, out: &mut Out) -> i32 {
         }
     }
     remove_leftovers(&dir);
-    let _ = std::fs::remove_dir(&dir);
+    if std::fs::remove_dir(&dir).is_err() {
+        // At the restart, after what is still in it. It stays if something new is in it by then.
+        util::delete_at_restart(&dir);
+    }
     if purge {
         let s = paths::state_dir();
         if std::fs::remove_dir_all(&s).is_ok() {
@@ -930,11 +1009,7 @@ fn status(root: &paths::ConfigRoot, out: &mut Out) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Cli, Cmd, MapState, OLD_SETTINGS_EXE, Parser, admin_powershell, icon_path, map_next,
-        remove_leftovers, shortcut,
-    };
-    use std::path::Path;
+    use super::*;
 
     /// `New-Object` comes from a module, and a planted one of the user's would run as administrator.
     #[test]
@@ -982,12 +1057,34 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("samehands-leftovers-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let icons = [dir.join("samehands.ico"), icon_path(&dir, b"one"), icon_path(&dir, b"two")];
-        let (app, other) = (dir.join(OLD_SETTINGS_EXE), dir.join("notes.txt"));
-        icons.iter().chain([&app, &other]).for_each(|p| std::fs::write(p, "x").unwrap());
+        let old = [dir.join("samehands.old.exe"), dir.join("samehands-settings.old.exe")];
+        let other = dir.join("notes.txt");
+        icons.iter().chain(&old).chain([&other]).for_each(|p| std::fs::write(p, "x").unwrap());
         remove_leftovers(&dir);
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()).collect();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(left, [other]);
+    }
+
+    #[test]
+    fn a_program_that_runs_gets_out_of_the_way() {
+        let dir = std::env::temp_dir().join(format!("samehands-remove-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (idle, busy) = (dir.join("a.exe"), dir.join("b.exe"));
+        std::fs::write(&idle, "x").unwrap();
+        assert_eq!(remove_program(&idle), Ok(""));
+        std::fs::copy(paths::system32().join("ping.exe"), &busy).unwrap();
+        let quiet = std::process::Stdio::null;
+        let mut run = std::process::Command::new(&busy);
+        let mut run = run.args(["-n", "60", "127.0.0.1"]).stdout(quiet()).spawn().unwrap();
+        let r = remove_program(&busy);
+        // Only an administrator may ask Windows to delete something at the restart.
+        assert_eq!(r.is_ok(), util::is_elevated(), "{r:?}");
+        assert!(!busy.exists() && dir.join("b.old.exe").exists(), "a new one can be installed now");
+        run.kill().unwrap();
+        run.wait().unwrap();
+        remove_leftovers(&dir);
+        std::fs::remove_dir(&dir).unwrap();
     }
 
     #[test]
@@ -1010,8 +1107,10 @@ mod tests {
     #[test]
     fn the_switch_commands_parse_as_the_settings_app_sends_them() {
         let cmd = |a: &[&str]| Cli::try_parse_from([&["samehands"], a].concat());
-        let on = cmd(&["turn-on", "--elevated-output", r"C:\Temp\x y.txt"]).unwrap();
-        assert!(matches!(on.cmd, Cmd::TurnOn) && on.elevated_output.is_some());
+        let on = cmd(&["turn-on", "--elevated-answer", "12-34", "--elevated-for", "S-1-5-21-1"]).unwrap();
+        assert!(matches!(on.cmd, Cmd::TurnOn) && on.elevated_answer.is_some());
+        assert!(is_another_account(on.elevated_for.as_deref()), "nobody here has this SID");
+        assert!(!is_another_account(util::user_sid().as_deref()) && !is_another_account(None));
         let off = cmd(&["turn-off", "--config", r"D:\cfg"]).unwrap();
         assert!(matches!(off.cmd, Cmd::TurnOff) && off.config.is_some());
     }

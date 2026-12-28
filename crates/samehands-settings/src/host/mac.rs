@@ -20,7 +20,14 @@ use std::sync::mpsc::{Receiver, channel};
 /// What the facts say to the window.
 pub fn snapshot(facts: &Facts, computer: Computer) -> Snapshot {
     let working = matches!(&facts.engine, Some((Mode::Active, _)));
-    Snapshot { power: power(facts), working, rival: false, apple_keyboard: None, computer }
+    Snapshot {
+        power: power(facts),
+        working,
+        rival: false,
+        apple_keyboard: None,
+        keyboards: Vec::new(),
+        computer,
+    }
 }
 
 pub struct Mac {

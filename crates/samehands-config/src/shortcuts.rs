@@ -140,6 +140,8 @@ pub struct Library {
     pub left_alone: Vec<String>,
     /// The same apps by their ids.
     pub(crate) alone: Vec<String>,
+    /// The ids of the keyboards Same Hands leaves alone.
+    pub left_out: Vec<String>,
     /// Which key plays which part, once the keyboard map is active.
     pub keyboard: KeyboardProfile,
     /// The keyboard map these settings need.
@@ -585,6 +587,7 @@ pub fn library(text: &str, os: Os) -> Library {
         left_alone,
         alone,
         habits: out.habits,
+        left_out: out.left_out.clone(),
         keyboard: out.config.keyboard.clone(),
         map: out.keyboard.desired_map.clone(),
         below: out.config.below_hook.clone(),

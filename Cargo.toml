@@ -20,7 +20,7 @@ samehands-testkit = { path = "crates/samehands-testkit" }
 windows-sys      = "=0.61.2"     # features are chosen in samehands-win/Cargo.toml (tray is plain Shell_NotifyIconW)
 # Linux only: system calls, D-Bus, the tray. rustix and zbus are the versions eframe uses too.
 rustix           = { version = "=1.1.6", features = ["event", "fs", "process", "thread", "time"] }
-zbus             = "=5.19.0"
+zbus             = "=5.19.1"
 ksni             = { version = "=0.3.7", default-features = false, features = ["async-io", "blocking"] }
 # Mac only: Apple's frameworks, in the versions that eframe uses too. Features are chosen in samehands-mac/Cargo.toml.
 block2                = "=0.6.2"

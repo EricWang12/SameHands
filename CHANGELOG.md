@@ -14,10 +14,6 @@ The first version.
 - Four extras you can delete: ⇧⌘V pastes without formatting, ⌥⌘V opens the clipboard history, ⌥⌘← and ⌥⌘→ tile the window.
 - Several ways back to the original keyboard, one of them without Same Hands' own programs.
 
-**Ubuntu 24.04 and newer**
+**Ubuntu and Mac**
 
-- The same app and the same shortcuts in Ubuntu's own desktop, GNOME. Tested in virtual machines so far. [How to install it](https://github.com/EricWang12/SameHands/blob/main/docs/linux.md)
-
-**Mac**
-
-- Windows shortcuts on a Mac, as source code only: nobody has run it on a Mac yet. [Help to try it](https://github.com/EricWang12/SameHands/blob/main/docs/mac.md) is welcome.
+- Not in this version yet. Their source code is here: the Ubuntu version runs in test machines, and nobody has run the one for the Mac yet. [Help with the Mac version](https://github.com/EricWang12/SameHands/blob/main/docs/mac.md) is welcome.

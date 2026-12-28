@@ -20,9 +20,10 @@ pub fn session() -> zbus::Result<Connection> {
     Builder::session()?.method_timeout(PATIENCE).build()
 }
 
-/// The bus of the computer.
+/// The bus of the computer. It is always here, whatever `DBUS_SYSTEM_BUS_ADDRESS` says: whoever starts a
+/// program that brings rights along could name a bus of their own there, and play the login service on it.
 pub fn system() -> zbus::Result<Connection> {
-    Builder::system()?.method_timeout(PATIENCE).build()
+    Builder::address("unix:path=/run/dbus/system_bus_socket")?.method_timeout(PATIENCE).build()
 }
 
 /// The bus of the desktop is always here. A program that brings rights along must not be sent to another

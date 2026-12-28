@@ -20,7 +20,7 @@ pub const SCHEMA_VERSION: i64 = 1;
 
 const TOP_KEYS: &[&str] = &[
     "version", "requires", "machine", "defaults", "rows", "profile", "settings", "engine", "safety",
-    "keyboard", "bind", "group", "app", "action", "session", "host", "reserved",
+    "keyboard", "device", "bind", "group", "app", "action", "session", "host", "reserved",
 ];
 
 pub struct Parser<'a> {
@@ -371,6 +371,7 @@ impl<'a> Parser<'a> {
                 "engine" => self.parse_engine(v, &mut m),
                 "safety" => self.parse_safety(v, &mut m),
                 "keyboard" => self.parse_keyboards(v, &mut m),
+                "device" => self.parse_devices(v, &mut m),
                 "bind" => {
                     if let Some(t) = self.table_or_err("bind", v) {
                         self.parse_bind_table(Scope::Global, t, &mut m);
@@ -892,6 +893,24 @@ impl<'a> Parser<'a> {
                 }
             }
             m.keyboards.push(part);
+        }
+    }
+
+    fn parse_devices(&mut self, v: &V<'_>, m: &mut FileModel) {
+        let Some(t) = self.table_or_err("device", v) else { return };
+        for (idk, dv) in t.iter() {
+            let path = format!("device.\"{}\"", idk.get_ref());
+            let Some(dt) = self.table_or_err(&path, dv) else { continue };
+            let id = idk.get_ref().to_string();
+            let mut part = DevicePart { id, enabled: None, origin: self.origin(&idk.span()) };
+            for (k, v) in dt.iter() {
+                match k.get_ref().as_ref() {
+                    "name" => {}
+                    "enabled" => part.enabled = self.bool_val(&format!("{path}.enabled"), v),
+                    _ => self.unknown(&format!("[{path}]"), k, &["name", "enabled"]),
+                }
+            }
+            m.devices.push(part);
         }
     }
 

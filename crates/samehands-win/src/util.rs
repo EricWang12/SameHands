@@ -1,11 +1,16 @@
 //! Small Win32 helpers.
 
 use crate::registry;
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE};
-use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, LocalFree};
+use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER, TokenElevation, TokenUser,
+};
+use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
 use windows_sys::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows_sys::Win32::System::WindowsProgramming::GetUserNameW;
 
 /// Null-terminated UTF-16.
 pub fn wide(s: &str) -> Vec<u16> {
@@ -125,16 +130,57 @@ pub fn is_elevated() -> bool {
     ok != 0 && elev.TokenIsElevated != 0
 }
 
-/// The current user's SID as a string (S-1-5-21-...), via `whoami` to avoid extra Security APIs.
+/// The SID of the account that this process runs as (S-1-5-21-...).
 pub fn user_sid() -> Option<String> {
-    let out = std::process::Command::new("whoami").args(["/user", "/fo", "csv", "/nh"]).output().ok()?;
-    let s = String::from_utf8_lossy(&out.stdout);
-    let sid = s.trim().rsplit(',').next()?.trim().trim_matches('"').to_string();
-    if sid.starts_with("S-1-") { Some(sid) } else { None }
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: valid out pointer; GetCurrentProcess returns a pseudo-handle.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return None;
+    }
+    let token = OwnedHandle(token);
+    // TOKEN_USER and the SID behind it; aligned for the pointer in it.
+    let mut buf = [0u64; 32];
+    let mut len = 0u32;
+    // SAFETY: a valid token, a buffer with its size in bytes.
+    let ok = unsafe {
+        let size = std::mem::size_of_val(&buf) as u32;
+        GetTokenInformation(token.0, TokenUser, buf.as_mut_ptr() as *mut _, size, &mut len)
+    };
+    if ok == 0 {
+        return None;
+    }
+    let mut text: *mut u16 = std::ptr::null_mut();
+    // SAFETY: the call above filled in a TOKEN_USER whose SID lies in the same buffer.
+    let ok = unsafe { ConvertSidToStringSidW((*(buf.as_ptr() as *const TOKEN_USER)).User.Sid, &mut text) };
+    if ok == 0 {
+        return None;
+    }
+    // SAFETY: a null-terminated text that Windows allocated for us; freed once, after the copy.
+    unsafe {
+        let n = (0..).take_while(|i| *text.add(*i) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+        LocalFree(text as *mut _);
+        Some(sid)
+    }
 }
 
+/// Let Windows delete a file, or an empty folder, while it starts the next time. For elevated callers.
+pub fn delete_at_restart(path: &std::path::Path) -> bool {
+    let name = wide(&path.to_string_lossy());
+    // SAFETY: a null-terminated path; no new name means deleting.
+    unsafe { MoveFileExW(name.as_ptr(), std::ptr::null(), MOVEFILE_DELAY_UNTIL_REBOOT) != 0 }
+}
+
+/// The account's name, which is also the name of its folder in `%ProgramData%\samehands`. From Windows, not
+/// from the variable `USERNAME`: the user's programs can change that one, into another path even.
 pub fn user_name() -> String {
-    std::env::var("USERNAME").unwrap_or_else(|_| "user".into())
+    // The longest name (UNLEN) and its end.
+    let mut buf = [0u16; 257];
+    let mut len = buf.len() as u32;
+    // SAFETY: a buffer with its size in characters.
+    let ok = unsafe { GetUserNameW(buf.as_mut_ptr(), &mut len) };
+    let name = if ok != 0 { from_wide(&buf) } else { String::new() };
+    if name.is_empty() { "user".into() } else { name }
 }
 
 /// A named event that others can look for as long as the handle lives.
@@ -181,7 +227,16 @@ pub fn boot_time_unix() -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::windows_build;
+    use super::{user_name, user_sid, windows_build};
+
+    #[test]
+    fn the_account_is_the_one_windows_names() {
+        let out = std::process::Command::new("whoami").args(["/user", "/fo", "csv", "/nh"]).output().unwrap();
+        let line = String::from_utf8_lossy(&out.stdout).trim().replace('"', "");
+        let (name, sid) = line.rsplit_once(',').unwrap();
+        assert_eq!(user_sid().as_deref(), Some(sid));
+        assert_eq!(user_name().to_lowercase(), name.rsplit('\\').next().unwrap().to_lowercase());
+    }
 
     #[test]
     fn the_build_number_is_the_one_windows_names() {

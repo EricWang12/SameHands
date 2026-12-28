@@ -24,6 +24,11 @@ use windows_sys::Win32::Storage::FileSystem::{
 /// Full control for SYSTEM and Administrators, reading for everyone else; nothing inherited from above.
 const RIGHTS: &str = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
 
+/// The same, but only one account may read: copies of the settings and logs are nobody else's business.
+fn rights_of_one(sid: &str) -> String {
+    format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;{sid})")
+}
+
 /// A security descriptor made from text.
 struct Descriptor(PSECURITY_DESCRIPTOR);
 
@@ -56,6 +61,14 @@ impl Drop for Descriptor {
 pub fn protect() -> Result<(), String> {
     let dir = crate::paths::shared_dir();
     protect_at(&dir, &format!("O:BAG:BA{RIGHTS}"))
+        .map_err(|e| format!("cannot protect {}: {e}", dir.display()))
+}
+
+/// The part of this account, below the folder that `protect` made. For elevated callers.
+pub fn protect_own_part() -> Result<(), String> {
+    let dir = crate::paths::state_dir();
+    let sid = crate::util::user_sid().ok_or("cannot tell which account this is")?;
+    protect_at(&dir, &format!("O:BAG:BA{}", rights_of_one(&sid)))
         .map_err(|e| format!("cannot protect {}: {e}", dir.display()))
 }
 
@@ -191,6 +204,10 @@ mod tests {
 
     impl Drop for Temp {
         fn drop(&mut self) {
+            // The tests close folders to us, too. We own them, so we can open them again.
+            let us = format!("*{}:(OI)(CI)F", crate::util::user_sid().unwrap());
+            let mut open = std::process::Command::new(crate::paths::system32().join("icacls.exe"));
+            let _ = open.arg(&self.0).args(["/grant", &us, "/T", "/C", "/Q"]).output();
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
@@ -205,6 +222,28 @@ mod tests {
         protect_at(&dir, RIGHTS).unwrap();
         assert!(std::fs::write(dir.join("journal.json"), "{}").is_err());
         assert!(std::fs::read_dir(&dir).is_ok(), "the settings app reads it without extra rights");
+    }
+
+    #[test]
+    fn the_part_of_one_account_is_closed_to_the_others() {
+        let t = Temp::new("own");
+        let dir = t.0.join("someone");
+        // A SID of nobody here: then we are one of the others.
+        protect_at(&dir, &rights_of_one("S-1-5-21-1-2-3-1001")).unwrap();
+        assert!(std::fs::read_dir(&dir).is_err() || crate::util::is_elevated());
+        let ours = t.0.join("ours");
+        protect_at(&ours, &rights_of_one(&crate::util::user_sid().unwrap())).unwrap();
+        assert!(std::fs::read_dir(&ours).is_ok());
+    }
+
+    #[test]
+    fn closing_a_folder_closes_what_was_in_it() {
+        let t = Temp::new("inside");
+        let (dir, log) = (t.0.join("someone"), t.0.join("someone").join("log.txt"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(&log, "x").unwrap();
+        restrict(&dir, &Descriptor::new(&rights_of_one("S-1-5-21-1-2-3-1001")).unwrap()).unwrap();
+        assert!(std::fs::read(&log).is_err() || crate::util::is_elevated());
     }
 
     /// A folder that a user made before the installation keeps nothing of its content.

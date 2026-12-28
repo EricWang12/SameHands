@@ -95,11 +95,11 @@ fn system(release: &str, gnome: bool) -> (String, &'static str) {
     };
     let name = format!("{} {}", value("NAME"), value("VERSION_ID"));
     let name = if value("NAME").is_empty() { "Linux" } else { name.trim() };
-    let year: Option<u32> = value("VERSION_ID").split('.').next().and_then(|y| y.parse().ok());
-    let note = match (value("ID"), year) {
+    let version: Vec<u32> = value("VERSION_ID").split('.').filter_map(|n| n.parse().ok()).collect();
+    let note = match value("ID") {
         _ if !gnome => "Detected, needs the GNOME desktop",
-        ("ubuntu", Some(24..)) => "Detected, supported",
-        ("ubuntu", _) => "Detected, too old",
+        "ubuntu" if version < vec![24, 4] => "Detected, too old",
+        "ubuntu" if version <= vec![26, 4] => "Detected, supported",
         _ => "Detected, not tested",
     };
     (name.into(), note)
@@ -396,8 +396,13 @@ mod tests {
             "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nID=ubuntu\n";
         assert_eq!(system(release, true), ("Ubuntu 24.04".into(), "Detected, supported"));
         assert_eq!(system(release, false).1, "Detected, needs the GNOME desktop");
-        let old = release.replace("24.04", "22.04");
-        assert_eq!(system(&old, true), ("Ubuntu 22.04".into(), "Detected, too old"));
+        for (version, note) in [("22.04", "too old"), ("26.04", "supported"), ("26.10", "not tested")] {
+            let name = format!("Ubuntu {version}");
+            assert_eq!(
+                system(&release.replace("24.04", version), true),
+                (name, &*format!("Detected, {note}"))
+            );
+        }
         let other = "NAME=\"Fedora Linux\"\nVERSION_ID=43\nID=fedora\n";
         assert_eq!(system(other, true), ("Fedora Linux 43".into(), "Detected, not tested"));
         assert_eq!(system("", true).0, "Linux");

@@ -120,7 +120,11 @@ pub fn input(
             report.push(Check::skip("input", s.name, "required window not available in the sandbox"));
             continue;
         };
-        winutil::focus(hwnd);
+        if !winutil::focus(hwnd) {
+            let front = winutil::front_name();
+            report.push(Check::fail("input", s.name, "its window in front", front, "nothing was typed"));
+            continue;
+        }
         winutil::pump_messages(80);
         recorder.reset();
         inject_stream(cfg, s.stream);
@@ -161,14 +165,19 @@ pub fn windows(report: &mut Report, cfg: &EngineConfig, _recorder: &super::recor
             true,
         ),
     ] {
-        winutil::focus(notepads[0]);
-        winutil::pump_messages(150);
+        if !winutil::focus(notepads[0]) {
+            let front = winutil::front_name();
+            report.push(Check::fail("windows", name, "a Notepad in front", front, "nothing was typed"));
+            continue;
+        }
         let mut visited: HashSet<isize> = HashSet::new();
         visited.insert(key(winutil::foreground()));
+        let mut seen = vec![winutil::front_name()];
         for _ in 0..notepads.len() {
             inject_stream(cfg, stream);
             winutil::pump_messages(350);
             visited.insert(key(winutil::foreground()));
+            seen.push(winutil::front_name());
         }
         let all_visited = notepads.iter().all(|h| visited.contains(&key(*h)));
         report.push(if all_visited {
@@ -177,8 +186,8 @@ pub fn windows(report: &mut Report, cfg: &EngineConfig, _recorder: &super::recor
             Check::fail(
                 "windows",
                 name,
-                "every app window visited",
-                "some window never came forward",
+                format!("every app window visited: {notepads:?}"),
+                seen.join(", "),
                 "cycle did not reach all windows",
             )
         });
@@ -257,12 +266,12 @@ pub fn windows(report: &mut Report, cfg: &EngineConfig, _recorder: &super::recor
 
     // ⌘Q in File Explorer closes nothing.
     if let Some(&ex) = explorers.first() {
-        winutil::focus(ex);
+        let there = winutil::focus(ex);
         let before = winutil::windows_by_class("CabinetWClass").len();
         inject_stream(cfg, "v MetaLeft v KeyQ ^ KeyQ ^ MetaLeft");
         winutil::pump_messages(QUIESCE_MS);
         let after = winutil::windows_by_class("CabinetWClass").len();
-        report.push(if after >= before {
+        report.push(if there && after >= before {
             Check::pass(
                 "windows",
                 "cmd_q_in_explorer_closes_nothing",
@@ -275,7 +284,11 @@ pub fn windows(report: &mut Report, cfg: &EngineConfig, _recorder: &super::recor
                 "cmd_q_in_explorer_closes_nothing",
                 format!("{before} explorer window(s)"),
                 format!("{after} explorer window(s)"),
-                "Cmd+Q closed a File Explorer window",
+                if there {
+                    "Cmd+Q closed a File Explorer window"
+                } else {
+                    "File Explorer did not come to the front"
+                },
             )
         });
     } else {
