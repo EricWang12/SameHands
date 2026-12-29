@@ -152,11 +152,28 @@ kbd.sign { font-size: 20px; font-weight: 400; }
 .says { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 22px; font-size: clamp(18px, 1.7vw, 22px); font-weight: 600; }
 .says svg { flex: none; width: 28px; height: 28px; }
 
+/* Terminal */
+.shell { background: var(--ink); color: #fff; }
+.shell .lead, .shell .facts p { color: #c3c7cf; }
+.shell .facts { border-color: #ffffff2e; }
+.shell .picks button { color: #fff; background: #26292f; box-shadow: inset 0 0 0 1.5px #3f434b; }
+.shell .picks button:hover { background: #2f333a; }
+.shell .picks button[aria-pressed=true] { background: #26344f; box-shadow: inset 0 0 0 2px #7fa8ff; }
+.shell .picks .keys { width: 78px; }
+.console { border-radius: 16px; overflow: hidden; background: #0d0e11; box-shadow: 0 0 0 1px #3f434b, 0 40px 80px -30px #000; }
+.ctabs { display: flex; align-items: end; gap: 4px; height: 50px; padding: 0 12px; background: #2d3035; font-size: 15px; color: #a6acb6; white-space: nowrap; }
+.ctabs span { padding: 9px 18px; border-radius: 9px 9px 0 0; }
+.ctabs .on { background: #0d0e11; color: #fff; }
+.console pre { margin: 0; min-height: 336px; padding: 26px 28px; overflow-x: auto; color: #d8dbe1; font: clamp(14px, 1.25vw, 18px)/1.75 Consolas, "Cascadia Mono", Menlo, "Ubuntu Mono", monospace; }
+.console mark { background: #2f6fe6; color: #fff; }
+.console .dimmed { color: #8d939d; }
+.console .tip { display: inline-block; margin-left: 10px; padding: 0 10px; border-radius: 6px; background: #fff; color: var(--ink); font: 600 14px/1.8 "Segoe UI", -apple-system, Ubuntu, system-ui, sans-serif; }
+.console .caret { width: 9px; height: 1.15em; margin: 0; vertical-align: -.2em; background: #d8dbe1; }
+
 /* Video */
-.film { background: var(--ink); color: #fff; }
+.film { background: var(--peach); }
 .film .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
-.film .lead { color: #c3c7cf; }
-.film video { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 18px; background: var(--peach); }
+.film video { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 18px; background: var(--sky); box-shadow: var(--shadow); }
 
 /* The app */
 .app { background: linear-gradient(#f3f6fd, #e8f0fe); }
@@ -218,6 +235,7 @@ footer a:hover { text-decoration: underline; }
   .try, .film .in { grid-template-columns: minmax(0, 1fr); }
   .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pc { order: -1; }
+  .shell .picks { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   body { font-size: 16px; }
@@ -225,6 +243,8 @@ footer a:hover { text-decoration: underline; }
   .shots, .facts, .steps, .under { grid-template-columns: minmax(0, 1fr); }
   .picks { grid-template-columns: minmax(0, 1fr); }
   .picks button { min-height: 56px; }
+  .console pre { min-height: 300px; padding: 20px 18px; }
+  .ctabs span { padding: 9px 12px; }
   .systems div { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; }
   .systems dd:last-child { grid-column: 1 / -1; }
   .get .btn { flex: 1 1 100%; }

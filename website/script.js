@@ -27,11 +27,27 @@ ${end}</pre></div>`;
     { keys: ['⌘', 'C'], name: 'Copy, in a terminal', term: 1, swap: ['Stops the program if nothing is selected', () => terminal('<span class="bad">^C</span>\nPS C:\\work&gt; _')],
       same: ['Copies, and the program keeps running', () => terminal('<span class="ok">Still running</span>')] },
   ];
+  const url = 'http://localhost:5173', ps = '<span class="dimmed">PS C:\\work&gt;</span> ';
+  const server = (link) => `${ps}npm run dev\n\n  <span class="ok">Ready</span> in 412 ms\n  Open ${link}\n\n`;
+  const lines = [
+    { keys: ['⌘', 'C'], name: 'Copies, and the program keeps running', text: server(`<mark>${url}</mark><span class="tip">Copied</span>`) + '  <span class="ok">Still running</span>, waiting for changes' + caret },
+    { keys: ['⌘', 'V'], name: 'Pastes', text: `${ps}curl <mark>${url}</mark>${caret}` },
+    { keys: ['⌃', 'C'], name: 'Stops the program', text: server(url) + `<span class="bad">^C</span>\n${ps}${caret}` },
+  ];
+  const buttons = (list) => list.map((s, i) => `<button type="button" data-i="${i}"><span class="keys">${s.keys.map((k) => `<kbd class="${/\w/.test(k) ? '' : 'sign'}">${k}</kbd>`).join('')}</span>${s.name}</button>`).join('');
+  $('#lines').innerHTML = buttons(lines);
+  const type = (i) => {
+    $('#console').innerHTML = lines[i].text;
+    all('#lines button').forEach((b, n) => b.setAttribute('aria-pressed', n === i));
+  };
+  $('#lines').onclick = (e) => { const b = e.target.closest('button'); if (b) type(+b.dataset.i); };
+  type(0);
+
   const yes = '<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#1e8a4c"/><path d="m8 14.500 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const no = '<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#b3402a"/><path d="m9.500 9.500 9 9m0-9-9 9" stroke="#fff" stroke-width="2.800" stroke-linecap="round"/></svg>';
   let pick = 0, how = 'same';
 
-  $('#picks').innerHTML = shortcuts.map((s, i) => `<button type="button" data-i="${i}"><span class="keys">${s.keys.map((k) => `<kbd class="${/\w/.test(k) ? '' : 'sign'}">${k}</kbd>`).join('')}</span>${s.name}</button>`).join('');
+  $('#picks').innerHTML = buttons(shortcuts);
   const show = () => {
     const s = shortcuts[pick], [says, scene, state] = s[how];
     const icon = (c, l, on) => `<span class="ico ${c} ${on ? 'on' : ''}">${l}</span>`;
