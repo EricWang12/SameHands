@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.svg" width="112" alt="The Same Hands icon: a hand on a keyboard, half orange and half blue"></p>
 <h1 align="center">Same Hands</h1>
 <p align="center"><b>Your shortcuts, on every computer.</b><br>Built for people with more than one OS.<br>Free and open source. For Windows 11 and Ubuntu; the Mac comes next.</p>
-<p align="center"><a href="#install">Install</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/profiles/mac-on-windows.md">Every shortcut</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
+<p align="center"><a href="https://same-hands.com"><b>same-hands.com</b></a> · <a href="#install">Install</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/profiles/mac-on-windows.md">Every shortcut</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 <p align="center"><a href="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml"><img src="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml/badge.svg" alt="Checks"></a> <a href="https://github.com/EricWang12/SameHands/releases/latest"><img src="https://img.shields.io/github/v/release/EricWang12/SameHands" alt="Latest release"></a> <a href="#more"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-blue" alt="License: MIT or Apache 2.0"></a></p>
 
 <p align="center"><img src="assets/teaser.webp" width="800" alt="Teaser: your hands know one way, every computer has its own. Mac shortcuts on a Windows PC: ⌘Tab switches apps, ⇧⌘4 takes a screenshot and ⌘Q quits."><br><a href="assets/teaser.mp4">Watch it with sound</a></p>
@@ -47,7 +47,7 @@ A swap fixes ⌘C and breaks much of the rest, because Mac and Windows shortcuts
 
 You need Windows 11 on a 64-bit Intel or AMD PC.
 
-1. Download the zip from [Releases](../../releases) and unzip it.
+1. Download the zip from [same-hands.com](https://same-hands.com) or [Releases](../../releases) and unzip it.
 2. Open `samehands-settings.exe`, flip the switch and allow the administrator prompt.
 3. Restart once.
 
@@ -66,6 +66,8 @@ On Ubuntu, [install the package](docs/linux.md), then log out and in once. Its s
 This is an early version. It is tested most with a Mac keyboard, Mac shortcuts and the US English layout; Windows keyboards are newer and less tested. The [known limits](docs/guide.md#known-limits) are written down.
 
 ## More
+
+Looking for one shortcut? [Mac, Windows and Ubuntu, side by side](https://same-hands.com/shortcuts/).
 
 Everything else is in the [documentation](docs/README.md), and what is new in the [changelog](CHANGELOG.md). Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 

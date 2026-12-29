@@ -1,5 +1,5 @@
 # Publishes https://same-hands.com: the files in website/, with the pictures and the video from assets/.
-# To see it on your computer, put the same files into one folder and open index.html.
+# To see it on your computer, put the same files into one folder and start a web server in it.
 name: Website
 on:
   push:
@@ -22,11 +22,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Put the page together
+        id: site
         run: |
           cp -r website _site
+          key=$(openssl rand -hex 16)
+          echo "$key" > "_site/$key.txt"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
           mkdir _site/assets
           cd assets && cp icon.svg icon-small.svg setup.png shortcuts.png social-preview.png teaser.mp4 ../_site/assets/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
       - uses: actions/deploy-pages@v5
         id: publish
+      # Bing, DuckDuckGo and others learn of a change this way (indexnow.org). The key only proves that this site sent it.
+      - name: Tell search engines
+        continue-on-error: true
+        env:
+          KEY: ${{ steps.site.outputs.key }}
+        run: |
+          sleep 20
+          grep -o 'https://same-hands.com/[^<]*' website/sitemap.xml | jq -Rn --arg key "$KEY" '{host: "same-hands.com", key: $key, urlList: [inputs]}' |
+            curl -sS --fail-with-body --max-time 30 -w '%{http_code}\n' -H 'Content-Type: application/json; charset=utf-8' -d @- https://api.indexnow.org/indexnow

@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Same Hands: your shortcuts, on every computer</title>
-<meta name="description" content="Same Hands makes the keyboard shortcuts you already know work on any computer. Free and open source, for Windows 11 and Ubuntu. Built for people with more than one OS.">
+<title>Same Hands: Mac and Windows shortcuts on every computer</title>
+<meta name="description" content="Keep the keyboard shortcuts you know: Mac shortcuts on a Windows PC, or Windows shortcuts on a Mac keyboard. In the terminal, too. Free and open source, for Windows 11 and Ubuntu.">
 <link rel="canonical" href="https://same-hands.com/">
 <meta name="theme-color" content="#fffcf7">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Same Hands">
 <meta property="og:url" content="https://same-hands.com/">
 <meta property="og:title" content="Same Hands">
 <meta property="og:description" content="Your shortcuts, on every computer. Free and open source, for Windows 11 and Ubuntu.">
@@ -20,7 +21,7 @@
 <link rel="apple-touch-icon" href="touch.png">
 <link rel="stylesheet" href="style.css">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Same Hands","url":"https://same-hands.com/","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 11, Ubuntu 24.04 to 26.04","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://github.com/EricWang12/SameHands/blob/main/LICENSE-MIT"}
+{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://same-hands.com/#site","name":"Same Hands","url":"https://same-hands.com/"},{"@type":"SoftwareApplication","name":"Same Hands","description":"Keep the keyboard shortcuts you know: Mac shortcuts on a Windows PC, or Windows shortcuts on a Mac keyboard. In the terminal, too. Free and open source, for Windows 11 and Ubuntu.","url":"https://same-hands.com/","image":"https://same-hands.com/assets/social-preview.png","screenshot":["https://same-hands.com/assets/setup.png","https://same-hands.com/assets/shortcuts.png"],"applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 11, Ubuntu 24.04 to 26.04","downloadUrl":"https://github.com/EricWang12/SameHands/releases/latest","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://github.com/EricWang12/SameHands/blob/main/LICENSE-MIT","sameAs":"https://github.com/EricWang12/SameHands"},{"@type":"VideoObject","name":"Mac shortcuts on a Windows PC, in 11 seconds","description":"Same Hands on Windows 11: Mac shortcuts switch apps, take a screenshot and quit an app.","thumbnailUrl":"https://same-hands.com/poster.webp","contentUrl":"https://same-hands.com/assets/teaser.mp4","uploadDate":"2026-12-29T08:10:00Z","duration":"PT11S"}]}
 </script>
 </head>
 <body>
@@ -29,7 +30,7 @@
 <header class="top"><div class="in">
   <a class="brand" href="#main"><img src="assets/icon.svg" width="38" height="38" alt="">Same Hands</a>
   <nav aria-label="On this page">
-    <a href="#try">Try it</a><a href="#terminal">Terminal</a><a href="#app">The app</a><a href="#install">Install</a><a href="https://github.com/EricWang12/SameHands">GitHub</a>
+    <a href="#try">Try it</a><a href="#terminal">Terminal</a><a href="#app">The app</a><a href="#install">Install</a><a href="/shortcuts/">Shortcuts</a><a href="https://github.com/EricWang12/SameHands">GitHub</a>
   </nav>
   <a class="btn small" href="#install">Download</a>
 </div></header>
@@ -38,7 +39,7 @@
 <section class="hero"><div class="in">
   <div class="words">
     <h1>Your shortcuts, on every computer.</h1>
-    <p class="lead">Your hands know one set of shortcuts. Every operating system has its own. Same Hands lets you keep yours.</p>
+    <p class="lead">Your hands know one set of shortcuts. Same Hands lets you keep it: Mac shortcuts on a Windows PC, Windows shortcuts on a Mac keyboard, and the same on Ubuntu.</p>
     <div class="get" id="get">
       <a class="btn" data-get="windows" href="https://github.com/EricWang12/SameHands/releases/download/v0.2.0/samehands-0.2.0-windows-x64.zip"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5 10 13l4.5-4.5M3 17.5h14"/></svg>Download for Windows 11</a>
       <a class="btn quiet" href="#ubuntu">Get it for Ubuntu</a>
@@ -157,6 +158,15 @@
   </dl>
 </div></section>
 
+<section><div class="in">
+  <h2>Between two systems?</h2>
+  <p class="lead">These pages help with or without Same Hands.</p>
+  <div class="under">
+    <a class="card cool go" href="/shortcuts/"><h3>Mac, Windows and Ubuntu shortcuts, side by side</h3><p>What was the screenshot key again? One list for all three.</p></a>
+    <a class="card sand go" href="/mac-shortcuts-on-windows/"><h3>How to use Mac shortcuts on Windows</h3><p>Two ways to do it, and what each one fixes and breaks.</p></a>
+  </div>
+</div></section>
+
 <section class="end"><div class="in">
   <img src="assets/icon.svg" width="104" height="104" alt="">
   <h2>Built for people with more than one OS.</h2>
@@ -165,7 +175,7 @@
 </main>
 
 <footer><div class="in">
-  <nav aria-label="More"><a href="https://github.com/EricWang12/SameHands/blob/main/docs/guide.md">Guide</a><a href="https://github.com/EricWang12/SameHands/blob/main/docs/profiles/mac-on-windows.md">Every shortcut</a><a href="https://github.com/EricWang12/SameHands/blob/main/CHANGELOG.md">What is new</a><a href="https://github.com/EricWang12/SameHands/issues">Report a problem</a><a href="https://github.com/EricWang12/SameHands/blob/main/CONTRIBUTING.md">Contribute</a></nav>
+  <nav aria-label="More"><a href="https://github.com/EricWang12/SameHands/blob/main/docs/guide.md">Guide</a><a href="/shortcuts/">Shortcuts side by side</a><a href="/mac-shortcuts-on-windows/">Mac shortcuts on Windows</a><a href="https://github.com/EricWang12/SameHands/blob/main/CHANGELOG.md">What is new</a><a href="https://github.com/EricWang12/SameHands/issues">Report a problem</a><a href="https://github.com/EricWang12/SameHands/blob/main/CONTRIBUTING.md">Contribute</a></nav>
   <p>Free under the MIT or Apache 2.0 license. Same Hands is an independent project, not connected with Apple, Microsoft or Canonical.</p>
 </div></footer>
 <script src="script.js"></script>

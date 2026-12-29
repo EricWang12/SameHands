@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use Mac shortcuts on Windows 11 | Same Hands</title>
+<meta name="description" content="Use the Command key and your Mac shortcuts on a Windows 11 PC, with a Mac or a Windows keyboard: what swapping Command and Ctrl fixes, what it breaks, and what to do in a terminal.">
+<link rel="canonical" href="https://same-hands.com/mac-shortcuts-on-windows/">
+<meta name="theme-color" content="#fffcf7">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Same Hands">
+<meta property="og:url" content="https://same-hands.com/mac-shortcuts-on-windows/">
+<meta property="og:title" content="How to use Mac shortcuts on Windows">
+<meta property="og:description" content="Use the Command key and your Mac shortcuts on a Windows 11 PC, with a Mac or a Windows keyboard: what swapping Command and Ctrl fixes, what it breaks, and what to do in a terminal.">
+<meta property="og:image" content="https://same-hands.com/assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.png" sizes="48x48">
+<link rel="icon" href="/assets/icon-small.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/touch.png">
+<link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Same Hands","item":"https://same-hands.com/"},{"@type":"ListItem","position":2,"name":"Mac shortcuts on Windows","item":"https://same-hands.com/mac-shortcuts-on-windows/"}]}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top"><div class="in">
+  <a class="brand" href="/"><img src="/assets/icon.svg" width="38" height="38" alt="">Same Hands</a>
+  <nav aria-label="Pages">
+    <a href="/shortcuts/">Shortcuts</a><a href="/mac-shortcuts-on-windows/" aria-current="page">Mac shortcuts on Windows</a><a href="https://github.com/EricWang12/SameHands">GitHub</a>
+  </nav>
+  <a class="btn small" href="/#install">Download</a>
+</div></header>
+
+<main id="main">
+<section class="title"><div class="in">
+  <h1>How to use Mac shortcuts on Windows</h1>
+  <p class="lead">You moved to a Windows PC, or have one next to your Mac, and your thumb still goes to ⌘. There are two ways to keep your shortcuts.</p>
+</div></section>
+
+<section class="text"><div class="in">
+  <h2>What a Mac keyboard does on a PC</h2>
+  <p>It types, but the Command key is the Windows key and Option is Alt. So ⌘C does not copy, and ⌘L locks the computer.</p>
+
+  <h2>Way 1: swap Command and Ctrl</h2>
+  <p>Microsoft’s free <a href="https://learn.microsoft.com/windows/powertoys/keyboard-manager">PowerToys</a> has a Keyboard Manager that swaps two keys. Copy, paste, undo and save work at once. If that is all you need, stop here.</p>
+  <p>The rest is harder, because Mac and Windows shortcuts differ in more than one key. You can add single shortcuts by hand, one after the other.</p>
+
+  <h2>Way 2: Same Hands</h2>
+  <p><a href="/">Same Hands</a> looks at the whole shortcut and at the app in front of you. Over 100 Mac shortcuts work right away, and you can change each one. It is free and open source, and I built it because I use both systems.</p>
+  <table class="side three">
+    <thead><tr><th scope="col">You press</th><th scope="col">⌘ and Ctrl swapped</th><th scope="col">Same Hands</th></tr></thead>
+    <tbody>
+    <tr><th scope="row"><span class="keys"><kbd class="sign"><span aria-hidden="true">⌘</span><span class="sr">Command </span></kbd><kbd>Tab</kbd></span></th><td>Next tab</td><td>Switches apps</td></tr>
+    <tr><th scope="row"><span class="keys"><kbd class="sign"><span aria-hidden="true">⌘</span><span class="sr">Command </span></kbd><kbd class="sign"><span aria-hidden="true">←</span><span class="sr">Left </span></kbd></span></th><td>One word back</td><td>Start of the line</td></tr>
+    <tr><th scope="row"><span class="keys"><kbd class="sign"><span aria-hidden="true">⌘</span><span class="sr">Command </span></kbd><kbd>Q</kbd></span></th><td>Nothing, in most apps</td><td>Quits the app</td></tr>
+    <tr><th scope="row"><span class="keys"><kbd class="sign"><span aria-hidden="true">⌘</span><span class="sr">Command </span></kbd><kbd>H</kbd></span></th><td>Find and replace</td><td>Hides the app</td></tr>
+    <tr><th scope="row"><span class="keys"><kbd class="sign"><span aria-hidden="true">⇧</span><span class="sr">Shift </span></kbd><kbd class="sign"><span aria-hidden="true">⌘</span><span class="sr">Command </span></kbd><kbd>4</kbd></span></th><td>Nothing, in most apps</td><td>Screenshot of an area</td></tr>
+    <tr><th scope="row"><span class="keys"><kbd class="sign"><span aria-hidden="true">⌃</span><span class="sr">Control </span></kbd><kbd>C</kbd></span></th><td>In a terminal, no longer stops the program</td><td>Stops the program</td></tr>
+    <tr><th scope="row"><span class="keys"><kbd class="sign"><span aria-hidden="true">⌘</span><span class="sr">Command </span></kbd><kbd>C</kbd></span></th><td>In a terminal, stops the program if nothing is selected</td><td>Stops nothing</td></tr>
+    </tbody>
+  </table>
+  <figure><div class="frame"><img src="/assets/setup.png" width="1834" height="1173" loading="lazy" alt="Same Hands on Windows 11: choose a Mac or a Windows keyboard, and Mac or Windows shortcuts"></div></figure>
+  <p><a class="btn" href="/#install">Install it in three steps</a></p>
+
+  <h2>Questions</h2>
+  <h3>Does Command+C work in a terminal?</h3>
+  <p>Yes. ⌘C copies, ⌘V pastes, and ⌃C still stops the program. This holds in Windows Terminal, PowerShell, Command Prompt, Git Bash and others, in the terminals inside VS Code and Cursor, and for SSH, tmux and WSL in them. Terminals in JetBrains apps, in Zed and in web pages do not work yet.</p>
+  <h3>I have a Windows keyboard. Can I still use Mac shortcuts?</h3>
+  <p>Yes. You choose which key is Command: left Alt, where a Mac has it, or the left Windows key. This is newer and less tested than a Mac keyboard.</p>
+  <h3>I know Windows shortcuts, but my keyboard is from a Mac.</h3>
+  <p>Choose Windows shortcuts in Same Hands. Then ⌥ is the Windows key and ⌘ is Alt, so Ctrl, Windows and Alt are where a Windows keyboard has them.</p>
+  <h3>How do I open Start?</h3>
+  <p>On a Mac keyboard, tap the right ⌘ key. With other keys it is the Windows key: right ⌘ and E opens File Explorer.</p>
+  <h3>Do I need PowerToys as well?</h3>
+  <p>No. If its Keyboard Manager is on, turn that off: two programs would change the same keys.</p>
+  <h3>Is there a version for Mac or Linux?</h3>
+  <p>For Ubuntu, yes. It is new, tested in virtual machines only, and its security is not fully checked: if other people have an account on your computer, please wait. The Mac version is written, but nobody has run it on a Mac yet.</p>
+  <h3>What does it need?</h3>
+  <p>Windows 11 on a 64-bit Intel or AMD PC, an administrator account and one restart. Layouts other than US English are not tested. The <a href="https://github.com/EricWang12/SameHands/blob/main/docs/guide.md#known-limits">known limits</a> are written down.</p>
+  <p class="note">Looking for one shortcut? <a href="/shortcuts/">Mac, Windows and Ubuntu shortcuts, side by side</a></p>
+</div></section>
+
+<section class="end"><div class="in">
+  <img src="/assets/icon.svg" width="104" height="104" alt="">
+  <h2>Built for people with more than one OS.</h2>
+  <div class="get"><a class="btn" href="/#install">Get Same Hands</a><a class="btn quiet" href="https://github.com/EricWang12/SameHands">See the code on GitHub</a></div>
+</div></section>
+</main>
+
+<footer><div class="in">
+  <nav aria-label="More"><a href="/">Same Hands</a><a href="/shortcuts/">Shortcuts side by side</a><a href="/mac-shortcuts-on-windows/">Mac shortcuts on Windows</a><a href="https://github.com/EricWang12/SameHands/blob/main/docs/guide.md">Guide</a><a href="https://github.com/EricWang12/SameHands/blob/main/CHANGELOG.md">What is new</a><a href="https://github.com/EricWang12/SameHands/issues">Report a problem</a><a href="https://github.com/EricWang12/SameHands/blob/main/CONTRIBUTING.md">Contribute</a></nav>
+  <p>Free under the MIT or Apache 2.0 license. Same Hands is an independent project, not connected with Apple, Microsoft or Canonical.</p>
+</div></footer>
+</body>
+</html>
