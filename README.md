@@ -18,7 +18,7 @@ It is not a key remapper: it brings the whole shortcut experience with you.
 |---|---|
 | **Windows 11** | Ready: Mac shortcuts on a Mac or a Windows keyboard, and Windows shortcuts on a Mac keyboard |
 | **Ubuntu 24.04 to 26.04** | New: the same, in Ubuntu's own desktop (GNOME). Tested in virtual machines, not on a real computer yet |
-| **Mac** | Written, but nobody has run it on a Mac yet: [help to test it](docs/mac.md) |
+| **Mac** | Written, but nobody has run it on a Mac yet |
 
 ## On Windows today
 
