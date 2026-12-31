@@ -5,7 +5,7 @@ Maintainer: Same Hands contributors <noreply@samehands.invalid>
 Section: utils
 Priority: optional
 Depends: @LIBRARIES@, libwayland-client0, libwayland-egl1, libxkbcommon0, libegl1, fontconfig, libglib2.0-bin, gnome-shell (>= 46), systemd, udev, kmod
-Recommends: libgl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon-x11-0
+Recommends: libgl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon-x11-0, xdg-utils
 Description: Your shortcuts, on every computer
  Same Hands brings the shortcuts you are used to, those of a Mac or of Windows,
  to this computer, in every app. With those of a Mac, Command-C copies in a

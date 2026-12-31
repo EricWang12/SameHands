@@ -12,8 +12,8 @@ pub fn icons() -> FontFamily {
     FontFamily::Name("icons".into())
 }
 
-/// A font, and what it is for: "text", "semibold", "symbols" (⌘ ⌥ ⌃ ⇧), "cjk" (names in Chinese), or
-/// pictures.
+/// A font, and what it is for: "text", "semibold", "symbols" (⌘ ⌥ ⌃ ⇧), what people write in other
+/// scripts, or pictures.
 type Found = Vec<(&'static str, FontData)>;
 
 fn read(file: impl AsRef<Path>) -> Option<FontData> {
@@ -30,6 +30,11 @@ fn system() -> Found {
         ("semibold", "seguisb.ttf"),
         ("symbols", "seguisym.ttf"),
         ("cjk", "msyh.ttc"),
+        ("korean", "malgun.ttf"),
+        ("thai", "LeelawUI.ttf"),
+        // Its name changed with a version of Windows 11.
+        ("indic", "Nirmala.ttf"),
+        ("indic", "Nirmala.ttc"),
         ("fluent", "SegoeIcons.ttf"),
         ("mdl2", "segmdl2.ttf"),
     ];
@@ -44,8 +49,15 @@ fn system() -> Found {
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
     };
     let find = |pattern: &str| {
-        let said = ask("fc-match", &["-f", "%{file}\n%{index}", pattern])?;
-        let (file, index) = said.split_once('\n')?;
+        let said = ask("fc-match", &["-f", "%{file}\n%{index}\n%{lang}", pattern])?;
+        let mut said = said.lines();
+        let (file, index, languages) = (said.next()?, said.next()?, said.next().unwrap_or_default());
+        // It names the closest font even if none has the language.
+        if let Some((_, language)) = pattern.split_once(":lang=")
+            && !languages.split('|').any(|l| l == language)
+        {
+            return None;
+        }
         let index: u32 = index.parse().ok()?;
         // The upper half is the number of a style within a font for many.
         Some(FontData { index: index & 0xFFFF, ..read(file)? })
@@ -96,7 +108,7 @@ pub fn all() -> FontDefinitions {
         f.font_data.insert("phosphor".into(), Arc::new(font));
     }
     let chain = |first: &[&str]| -> Vec<String> {
-        let all = first.iter().chain(&["symbols", "cjk"]);
+        let all = first.iter().chain(&["symbols", "cjk", "korean", "thai", "indic"]);
         all.filter(|n| f.font_data.contains_key(**n)).map(|n| n.to_string()).collect()
     };
     let (text, semi) = (chain(&["text"]), chain(&["semibold", "text"]));
@@ -159,6 +171,24 @@ mod tests {
                 let text = [r.title, r.place, r.result, r.note.unwrap_or_default()].concat();
                 assert_eq!(foreign(&text), "", "{os:?}: {text}");
             }
+        }
+    }
+
+    /// What people write in their own language is no row of boxes, if the system has a font for it.
+    #[test]
+    fn people_see_what_they_write() {
+        let all = all();
+        let found: Vec<String> = all.font_data.keys().cloned().collect();
+        let mut fonts = Fonts::new(TextOptions::default(), all);
+        let texts = [
+            ("cjk", "粘贴不了"),
+            ("korean", "붙여넣기가 안 돼요"),
+            ("thai", "วางไม่ได้"),
+            ("indic", "चिपकाना ஒட்டு"),
+        ];
+        for (name, text) in texts.into_iter().filter(|(name, _)| found.iter().any(|f| f == name)) {
+            let font = FontId::proportional(14.0);
+            assert!(fonts.with_pixels_per_point(1.0).has_glyphs(&font, text), "{name}: {text}");
         }
     }
 

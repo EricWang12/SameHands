@@ -4,7 +4,7 @@ For Ubuntu 24.04 to 26.04 with its own desktop, GNOME.
 
 This version is new:
 
-- It is tested in virtual machines, not on a real computer yet. Please [tell us](../../../issues) how it goes.
+- It is tested in virtual machines, not on a real computer yet. Please tell us how it goes, on the **Feedback** page of the app or in an [issue](../../../issues).
 - Its security is not fully checked yet. If other people have an account on your computer, wait until it is.
 
 ## Install

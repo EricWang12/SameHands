@@ -30,7 +30,15 @@ jobs:
           $notes = (Get-Content CHANGELOG.md -Raw) -split '(?m)^## ' | Where-Object { ($_ -split '\r?\n')[0].Trim() -eq $version }
           if (-not $notes) { throw "CHANGELOG.md says nothing about $version" }
           ($notes -split '\r?\n', 2)[1].Trim() | Set-Content notes.md
-          gh release create $env:GITHUB_REF_NAME (Get-Item target/package/*.zip, target/package/*.sha256) --draft --verify-tag --title "Same Hands $env:GITHUB_REF_NAME" --notes-file notes.md
+          $files = Get-Item target/package/*.zip, target/package/*.sha256
+          if ((gh release view $env:GITHUB_REF_NAME --json isDraft --jq .isDraft) -eq 'true') {
+            # An earlier run for this tag failed after this step and left its draft behind.
+            gh release upload $env:GITHUB_REF_NAME $files --clobber
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            gh release edit $env:GITHUB_REF_NAME --notes-file notes.md
+          } else {
+            gh release create $env:GITHUB_REF_NAME $files --draft --verify-tag --title "Same Hands $env:GITHUB_REF_NAME" --notes-file notes.md
+          }
 
   ubuntu:
     needs: package

@@ -11,7 +11,7 @@ use samehands_host::switch::{Mode, Wanted};
 use samehands_win::capture::Capture;
 use samehands_win::front::Watch;
 use samehands_win::switch::{Facts, power, read_facts};
-use samehands_win::{apps, configio, devices, elevate, engine_state, paths, scancode_map, util};
+use samehands_win::{apps, browser, configio, devices, elevate, engine_state, paths, scancode_map, util};
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -142,6 +142,10 @@ impl Host for Windows {
 
     fn open_in_editor(&mut self, file: &Path) {
         let _ = quietly("notepad.exe", &[&file.to_string_lossy()]);
+    }
+
+    fn open_page(&mut self, page: &str) -> Result<(), String> {
+        browser::open(page)
     }
 
     fn open_apps(&mut self) -> Vec<Front> {

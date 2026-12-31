@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VMS = os.environ.get("SAMEHANDS_VMS", os.path.expanduser("~/samehands-vms"))
@@ -756,6 +757,36 @@ def check_window(m):
         table(m, [("cmd+left", "Home"), ("cmd+c", "Ctrl+Insert")])
     finally:
         m.run("sh", "-c", f"rm -rf {SETTINGS}; mv /tmp/kept {SETTINGS}; pkill -x samehands-setti; samehands turn-on")
+
+
+def check_feedback(m):
+    """What was copied in another app goes into the Feedback page, and from there, filled in, to the browser. What is
+    too long for a link goes over the clipboard."""
+    clipboard = "const {Clipboard, ClipboardType} = imports.gi.St; Clipboard.get_default()"
+
+    def copied():
+        m.shell(f"{clipboard}.get_text(ClipboardType.CLIPBOARD, (_, text) => global.copied = text); null")
+        return m.shell("global.copied ?? ''")
+
+    def in_the_link():
+        link = re.search(r"github\.com/EricWang12/SameHands/issues/new\?(\S+)", m.run("sh", "-c", "pgrep -af issues/new; true"))
+        return urllib.parse.parse_qs(link[1])["body"][0] if link else ""
+
+    about = f"\n\n---\nSame Hands {m.run('samehands', '--version').split()[1]} (on) · Ubuntu "
+    for words, arrives in (("⌘E does nothing in Notion & Co.\nOn a Mac it does.", in_the_link), ("It goes on.\n" * 300, copied)):
+        m.window("org.gnome.TextEditor")
+        text = f"{json.dumps(words.split(chr(10)))}.join(String.fromCharCode(10))"
+        m.shell(f"{clipboard}.set_text(ClipboardType.CLIPBOARD, {text}); null")
+        open_window(m)
+        m.press("Feedback")
+        m.press("What is wrong, or what is missing?")
+        time.sleep(1)  # until the box has the keyboard
+        m.tap("cmd+v")
+        m.press("Continue on GitHub")
+        m.says("It is open in your browser.")
+        until(lambda: arrives().startswith(words.strip() + about), "all of it arrives", 10)
+        until(lambda: "firefox" in m.front()[0], "the browser is in front", 30)
+        m.close()
 
 
 def check_password_box(m):

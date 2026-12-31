@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod feedback;
 mod fonts;
 pub mod host;
 pub mod icons;

@@ -197,18 +197,30 @@ impl<H: Host> App<H> {
         self.host.snapshot().is_some_and(|s| s.working)
     }
 
+    /// It does what the user came for.
+    fn on(&self, power: Option<Power>, purpose: Purpose) -> bool {
+        match power {
+            Some(Power::On) => true,
+            // The shortcuts go on working while a changed key waits for its steps.
+            Some(Power::Steps { .. }) => purpose == Purpose::Shortcuts && self.working(),
+            _ => false,
+        }
+    }
+
+    /// The headline within a sentence: "on", "2 steps left".
+    pub(crate) fn state(&self) -> String {
+        let (power, lib) = (self.power(), self.model.lib());
+        let purpose = Purpose::of(lib);
+        words(power, Mix::of(lib), purpose, false, false, self.on(power, purpose)).0.to_lowercase()
+    }
+
     pub(crate) fn status_bar(&mut self, ui: &mut Ui) {
         let power = self.power();
         let purpose = Purpose::of(self.model.lib());
         let job = self.host.job();
         let busy = job == Job::Running;
         let off = matches!(power, None | Some(Power::Off | Power::NotNeeded | Power::OffAfterRestart));
-        let on = match power {
-            Some(Power::On) => true,
-            // The shortcuts go on working while a changed key waits for its steps.
-            Some(Power::Steps { .. }) => purpose == Purpose::Shortcuts && self.working(),
-            _ => false,
-        };
+        let on = self.on(power, purpose);
         let m = Mix::of(self.model.lib());
         let w = Words::on(m.computer);
         let (headline, text) = words(power, m, purpose, self.opening, busy, on);

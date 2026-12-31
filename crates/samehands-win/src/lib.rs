@@ -13,6 +13,7 @@ pub mod logging;
 pub mod actions;
 pub mod apps;
 pub mod barrier;
+pub mod browser;
 pub mod capture;
 pub mod coexist;
 pub mod configio;

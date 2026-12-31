@@ -2,6 +2,10 @@ name: A shortcut or an idea
 description: A shortcut that is missing, an app that needs its own rule, or something new
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Do you know how to do it? A pull request is even better, and [the quickest way](../blob/HEAD/CONTRIBUTING.md#the-quickest-way) needs only a browser.
   - type: textarea
     id: idea
     attributes:

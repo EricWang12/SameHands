@@ -1,8 +1,20 @@
 # Contributing
 
-Bug reports, ideas and pull requests are welcome. For something big, such as work towards the Mac or Ubuntu version, please open an [issue](../../issues) first, so that we agree on the way before you spend time on it.
+**Pull requests are very welcome, small ones too.** Yours does not have to be finished: open it, and say what you tried and what is missing.
+
+Bug reports and ideas help as well: write them on the Feedback page of the app, or open an [issue](../../issues/new/choose). For something big, such as work towards the Mac version, please open an issue first, so that we agree on the way before you spend time on it.
 
 A security problem goes through [SECURITY.md](SECURITY.md), not through a public issue.
+
+## The quickest way
+
+A shortcut is often just one line in a text file. You can change it in your browser, with nothing to install:
+
+1. Open [data/profiles/mac.toml](data/profiles/mac.toml): it has one line for each Mac shortcut.
+2. Click the pencil. GitHub offers to make a copy of the project for you, a fork: take it.
+3. Change the line and click **Commit changes**, **Propose changes**, then **Create pull request**.
+
+The checks run on GitHub, the first time once we have allowed it. No test yet? Open it anyway, and say what you pressed and what happened. The rest of this page is for when you want to do more.
 
 ## Build it
 

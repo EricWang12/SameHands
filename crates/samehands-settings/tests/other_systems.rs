@@ -51,6 +51,10 @@ impl Host for Fake {
         Ok(())
     }
     fn open_in_editor(&mut self, _: &Path) {}
+    fn open_page(&mut self, _: &str) -> Result<(), String> {
+        self.calls.push("page");
+        Ok(())
+    }
     fn open_apps(&mut self) -> Vec<Front> {
         self.apps.clone()
     }
@@ -249,7 +253,7 @@ fn nobody_reads_about_another_system() {
         Power::Paused,
         Power::NotRunning,
     ];
-    let pages = [Page::Setup, Page::Shortcuts, Page::Terminals];
+    let pages = [Page::Setup, Page::Shortcuts, Page::Terminals, Page::Feedback];
     for (os, mut foreign) in foreign {
         foreign.extend(only_there);
         for (power, page) in powers.into_iter().flat_map(|p| pages.map(|page| (p, page))) {
@@ -588,4 +592,17 @@ fn no_choice_of_keyboards_without_an_effect() {
     );
     w.becomes(Power::NotNeeded);
     assert!(!w.sees(HEADING), "{:?}", w.texts());
+}
+
+#[test]
+fn feedback_says_which_system_it_is_about() {
+    for (os, about) in [
+        (Os::Linux, "(on) · Ubuntu 24.04 · Mac keyboard · Mac shortcuts"),
+        (Os::Macos, "(on) · macOS 26 · Mac keyboard · Windows shortcuts"),
+    ] {
+        let mut w = Window::open(os, Power::On, Page::Feedback, None);
+        assert!(w.sees(about), "{os:?}: {:?}", w.texts());
+        w.click("Give it a star");
+        assert_eq!(w.calls(), ["page"], "{os:?}");
+    }
 }

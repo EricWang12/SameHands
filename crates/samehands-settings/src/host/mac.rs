@@ -97,6 +97,10 @@ impl Host for Mac {
         let _ = run("open", &["-t", &file.to_string_lossy()]);
     }
 
+    fn open_page(&mut self, page: &str) -> Result<(), String> {
+        run("open", &[page])
+    }
+
     fn open_apps(&mut self) -> Vec<Front> {
         sys::apps().into_iter().filter_map(front).collect()
     }

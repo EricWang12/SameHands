@@ -68,6 +68,8 @@ pub trait Host {
     /// The computer; on Linux, only the user's session.
     fn restart(&mut self) -> Result<(), String>;
     fn open_in_editor(&mut self, file: &Path);
+    /// A page of the web, in the user's browser.
+    fn open_page(&mut self, page: &str) -> Result<(), String>;
     /// The apps with a window, by name.
     fn open_apps(&mut self) -> Vec<Front>;
     /// Take the keyboard for one recording.

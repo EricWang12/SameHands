@@ -915,6 +915,7 @@ If Same Hands is gone and the keyboard misbehaves: Left Cmd acting as Ctrl is th
 - **Never log typed text.** One `TraceRecord` type, built on the hook thread, stores text-class keys (no modifier, Shift only, Option only, AltGr) as a class (`Letter`, `Digit`, `Symbol`, `Space`); chords with Cmd/Control/Win or named keys are logged as chord shapes. Core key types have a redacting `Debug` and no `Display`. The file layer drops target `Same Hands::keys` regardless of `SAMEHANDS_LOG`.
 - The in-memory flight recorder holds only redacted records, so dumps contain no typed text from it. Shadow-mode "would emit" logs use the same type.
 - Export only on request: tray "Copy diagnostics" (redacted records to the clipboard). Nothing is uploaded.
+- The settings app's Feedback page opens a new issue on GitHub in the user's browser. The link holds what the user wrote and one line about the computer (version, state, system, keyboard, shortcuts), which the page shows before. On Windows a link can have at most 2,081 characters, so a longer text goes to the clipboard.
 - **No telemetry, no networking in the daemon**, proved in layers: per-binary dependency rule in `xtask graph`, cargo-deny bans (`reqwest`, `hyper`, `ureq`, `rustls`, `native-tls`, `openssl-sys`, `curl` …), and a PE import audit of `samehandsd.exe` (M4). A future update check lives in `samehands-update`, used only by the CLI and settings app.
 
 ---

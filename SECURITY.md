@@ -13,6 +13,7 @@ Tell us the version, what an attacker could do, and the steps to get there. Only
 - It looks at each key to decide which shortcut it belongs to, and forgets it.
 - Logs hold shortcuts and kinds of keys ("a letter"), never the text you type.
 - It never goes online. No program of Same Hands has code to go online, and a check on every change refuses the usual libraries for it. On Ubuntu it talks to the desktop over D-Bus, inside the computer.
+- The buttons on the Feedback page open GitHub in your browser. The link holds what you wrote and the line below it, so GitHub gets them then; everybody can read them once you send them there.
 - To tell a terminal from the editor around it, it asks an app on Windows for the type of the field that has the keyboard, never for its text. On Ubuntu, its extension in the desktop tells it which app is in front: the name and the process, no titles.
 
 ## What it changes on your computer

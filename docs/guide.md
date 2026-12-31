@@ -4,6 +4,7 @@ This is the guide to the Windows version. [Ubuntu](linux.md) has a page of its o
 
 - [What the keys do](#what-the-keys-do)
 - [Change a shortcut](#change-a-shortcut)
+- [Feedback](#feedback)
 - [If the keyboard misbehaves](#if-the-keyboard-misbehaves)
 - [Turn it off or remove it](#turn-it-off-or-remove-it)
 - [Known limits](#known-limits)
@@ -52,6 +53,10 @@ Open Same Hands from the Start menu or the tray icon, choose **Shortcuts**, clic
 The app writes `%APPDATA%\samehands\samehands.toml`. You can edit that file yourself; your comments stay. Examples are in [config-spec.md §13](config-spec.md#13-worked-examples).
 
 If PowerToys Keyboard Manager is on, turn it off. Same Hands stays passive until you do, because two programs would change the same keys. (With Windows shortcuts it can stay on, unless it changes ⌥ or ⌘ itself. The app tells you.)
+
+## Feedback
+
+The **Feedback** page takes your words and opens GitHub in your browser, filled in; you send them there. A long text goes over the clipboard: paste it there. Did you fix a shortcut for yourself? Then please [share it with everybody](../CONTRIBUTING.md#the-quickest-way).
 
 ## If the keyboard misbehaves
 

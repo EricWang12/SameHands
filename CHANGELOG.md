@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+**Windows 11 and Ubuntu**
+
+- Feedback in the app: write what is wrong or missing on the new Feedback page, and your browser opens GitHub with it filled in. A long text goes over the clipboard. Same Hands itself still never goes online.
+- Even better: fix it yourself. Pull requests are very welcome, small ones too. A shortcut is often just one line in a text file, and [the quickest way](https://github.com/EricWang12/SameHands/blob/main/CONTRIBUTING.md#the-quickest-way) needs only a browser.
+- Do you like Same Hands? Then please give it a [star on GitHub](https://github.com/EricWang12/SameHands) ⭐. It helps others find it.
+- Text that you copied in another app can now be pasted into the window.
+
+**Ubuntu**
+
+- It is still tested in virtual machines only, and its security is not fully checked yet. If other people have an account on your computer, wait until it is.
+
 ## 0.2.0
 
 **Ubuntu 24.04 to 26.04**

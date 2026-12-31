@@ -6,6 +6,8 @@ body:
     attributes:
       value: |
         If the keyboard is unusable right now, see [If the keyboard misbehaves](../blob/HEAD/docs/guide.md#if-the-keyboard-misbehaves) first, on Ubuntu [If you cannot type](../blob/HEAD/docs/linux.md#if-you-cannot-type).
+
+        Do you know how to fix it? A pull request is even better, and [the quickest way](../blob/HEAD/CONTRIBUTING.md#the-quickest-way) needs only a browser.
   - type: input
     id: keys
     attributes:
@@ -37,7 +39,7 @@ body:
     id: versions
     attributes:
       label: Version of Same Hands, version of Windows or Ubuntu, keyboard layout
-      placeholder: 0.1.0, Windows 11 25H2, US English
+      placeholder: 0.3.0, Windows 11 25H2, US English
     validations:
       required: true
   - type: textarea

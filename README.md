@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.svg" width="112" alt="The Same Hands icon: a hand on a keyboard, half orange and half blue"></p>
 <h1 align="center">Same Hands</h1>
 <p align="center"><b>Your shortcuts, on every computer.</b><br>Built for people with more than one OS.<br>Free and open source. For Windows 11 and Ubuntu; the Mac comes next.</p>
-<p align="center"><a href="https://same-hands.com"><b>same-hands.com</b></a> · <a href="#install">Install</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/profiles/mac-on-windows.md">Every shortcut</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
+<p align="center"><a href="https://same-hands.com"><b>same-hands.com</b></a> · <a href="#install">Install</a> · <a href="docs/guide.md">Guide</a> · <a href="docs/profiles/mac-on-windows.md">Every shortcut</a> · <a href="#feedback">Feedback</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 <p align="center"><a href="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml"><img src="https://github.com/EricWang12/SameHands/actions/workflows/ci.yml/badge.svg" alt="Checks"></a> <a href="https://github.com/EricWang12/SameHands/releases/latest"><img src="https://img.shields.io/github/v/release/EricWang12/SameHands" alt="Latest release"></a> <a href="#more"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-blue" alt="License: MIT or Apache 2.0"></a></p>
 
 <p align="center"><img src="assets/teaser.webp" width="800" alt="Teaser: your hands know one way, every computer has its own. Mac shortcuts on a Windows PC: ⌘Tab switches apps, ⇧⌘4 takes a screenshot and ⌘Q quits."><br><a href="assets/teaser.mp4">Watch it with sound</a></p>
@@ -65,10 +65,16 @@ On Ubuntu, [install the package](docs/linux.md), then log out and in once. Its s
 
 This is an early version. It is tested most with a Mac keyboard, Mac shortcuts and the US English layout; Windows keyboards are newer and less tested. The [known limits](docs/guide.md#known-limits) are written down.
 
+## Feedback
+
+- **Something is wrong or missing?** Write it on the Feedback page of the app, or open an [issue](../../issues/new/choose).
+- **Even better: fix it yourself.** Pull requests are very welcome, small ones too. A shortcut is often just one line in a text file, and [the quickest way](CONTRIBUTING.md#the-quickest-way) needs only a browser.
+- **Do you like Same Hands?** Then please give it a star ⭐ at the top of this page. It helps others find it.
+
 ## More
 
 Looking for one shortcut? [Mac, Windows and Ubuntu, side by side](https://same-hands.com/shortcuts/).
 
-Everything else is in the [documentation](docs/README.md), and what is new in the [changelog](CHANGELOG.md). Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Everything else is in the [documentation](docs/README.md), and what is new in the [changelog](CHANGELOG.md).
 
 Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as you prefer.

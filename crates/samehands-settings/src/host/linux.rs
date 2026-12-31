@@ -124,6 +124,10 @@ impl Host for Linux {
         let _ = run("xdg-open", &[&file.to_string_lossy()]);
     }
 
+    fn open_page(&mut self, page: &str) -> Result<(), String> {
+        run("xdg-open", &[page])
+    }
+
     fn open_apps(&mut self) -> Vec<Front> {
         let me = std::process::id();
         let apps = bus::session().map(|b| Shell(b).apps()).unwrap_or_default();

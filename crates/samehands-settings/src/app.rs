@@ -1,4 +1,4 @@
-//! The window: a status bar on top, three pages, and what floats over them.
+//! The window: a status bar on top, four pages, and what floats over them.
 
 use crate::host::Host;
 use crate::mix::Mix;
@@ -21,6 +21,7 @@ pub enum Page {
     Setup,
     Shortcuts,
     Terminals,
+    Feedback,
 }
 
 pub(crate) struct Toast {
@@ -61,6 +62,10 @@ pub struct App<H: Host> {
     pub(crate) adding: Option<Adding>,
     /// Scroll to this one in the next frame: it is new.
     pub(crate) show_terminal: Option<String>,
+    /// What the user writes on the feedback page.
+    pub(crate) report: String,
+    /// The page with it, to open in the next frame.
+    pub(crate) issue: Option<String>,
     next_look: f64,
 }
 
@@ -82,6 +87,8 @@ impl<H: Host> App<H> {
             link: Link::default(),
             adding: None,
             show_terminal: None,
+            report: String::new(),
+            issue: None,
             next_look: 0.0,
         }
     }
@@ -119,6 +126,11 @@ impl<H: Host> App<H> {
                 CentralPanel::default()
                     .frame(body)
                     .show(ui, |ui| part(ui, "terminals", |ui| self.terminals_page(ui)));
+            }
+            Page::Feedback => {
+                CentralPanel::default()
+                    .frame(body)
+                    .show(ui, |ui| part(ui, "feedback", |ui| self.feedback_page(ui)));
             }
         }
         self.dialogs(ui.ctx());
@@ -164,8 +176,12 @@ impl<H: Host> App<H> {
 
     fn tabs(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            let pages =
-                [(Page::Setup, "Setup"), (Page::Shortcuts, "Shortcuts"), (Page::Terminals, "Terminals")];
+            let pages = [
+                (Page::Setup, "Setup"),
+                (Page::Shortcuts, "Shortcuts"),
+                (Page::Terminals, "Terminals"),
+                (Page::Feedback, "Feedback"),
+            ];
             for (page, name) in pages {
                 if ui.selectable_label(self.page == page, title(name)).clicked() && self.page != page {
                     self.close_editor();

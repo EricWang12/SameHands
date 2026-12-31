@@ -2,7 +2,7 @@
 #![cfg(windows)]
 
 use eframe::egui::accesskit::Role as Aria;
-use eframe::egui::{Rect, ViewportCommand, ViewportId, WindowLevel, vec2};
+use eframe::egui::{OutputCommand, Rect, ViewportCommand, ViewportId, WindowLevel, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use samehands_config::edit::Sides;
@@ -13,6 +13,7 @@ use samehands_host::configio::ConfigRoot;
 use samehands_host::record::Recorded;
 use samehands_host::switch::{Mode, Wanted};
 use samehands_settings::app::{App, Page};
+use samehands_settings::feedback::Issue;
 use samehands_settings::host::{Host, Job, Snapshot, windows_snapshot};
 use samehands_settings::model::Model;
 use samehands_win::scancode_map::MapState;
@@ -78,6 +79,9 @@ struct FakePc {
     /// The programs not to ask, while the window in front is watched.
     watching: Option<Vec<String>>,
     front: Option<Front>,
+    /// The pages of the web that it was asked for. Without a browser, none opens.
+    pages: Vec<String>,
+    browser: bool,
 }
 
 impl Host for FakePc {
@@ -119,6 +123,10 @@ impl Host for FakePc {
     }
     fn open_in_editor(&mut self, _: &Path) {
         self.calls.push("editor");
+    }
+    fn open_page(&mut self, page: &str) -> Result<(), String> {
+        self.pages.push(page.into());
+        if self.browser { Ok(()) } else { Err("There is no browser.".into()) }
     }
     fn open_apps(&mut self) -> Vec<Front> {
         let app = |name: &str, exe: &str| Front { name: name.into(), exe: exe.into(), ..Front::default() };
@@ -181,6 +189,8 @@ impl Window {
             wanted: Wanted::default(),
             watching: None,
             front: None,
+            pages: Vec::new(),
+            browser: true,
         };
         let ctx = eframe::egui::Context::default();
         let mut app = App::new(&ctx, Model::open(root, Os::Windows), pc);
@@ -273,6 +283,35 @@ impl Window {
         for _ in 0..12 {
             self.h.step();
             all.extend(self.h.output().viewport_output[&ViewportId::ROOT].commands.clone());
+        }
+        all
+    }
+
+    /// Writes into the box on the Feedback page.
+    fn write(&mut self, text: &str) {
+        self.h.get_by_role(Aria::MultilineTextInput).focus();
+        self.settle();
+        self.h.get_by_role(Aria::MultilineTextInput).type_text(text);
+        self.settle();
+    }
+
+    fn written(&self) -> Option<String> {
+        self.h.get_by_role(Aria::MultilineTextInput).value()
+    }
+
+    /// What goes to the clipboard with a click, before a page opens: Ubuntu takes nothing from a window that
+    /// is behind the browser.
+    fn copied_by(&mut self, label: &str) -> Vec<String> {
+        self.h.get_by_label(label).click_accesskit();
+        let mut all = Vec::new();
+        for _ in 0..12 {
+            self.h.step();
+            for c in &self.h.output().platform_output.commands {
+                if let OutputCommand::CopyText(text) = c {
+                    assert_eq!(self.h.state().host.pages, [""; 0], "first the clipboard, then the browser");
+                    all.push(text.clone());
+                }
+            }
         }
         all
     }
@@ -1202,9 +1241,11 @@ fn every_page_scrolls_on_its_own() {
     w.h.get_by_label("Visual Studio Code: terminal").scroll_to_me();
     w.settle();
     assert!(top(&w, "Terminal apps") < first - 50.0, "it is scrolled");
-    for (page, tab, label) in
-        [(Page::Shortcuts, "Shortcuts", "Screenshots"), (Page::Setup, "Setup", "Your keyboard")]
-    {
+    for (page, tab, label) in [
+        (Page::Shortcuts, "Shortcuts", "Screenshots"),
+        (Page::Setup, "Setup", "Your keyboard"),
+        (Page::Feedback, "Feedback", "Continue on GitHub"),
+    ] {
         w.click(tab);
         assert_eq!(top(&w, label), top(&Window::open(WORKING, page, None), label), "{tab}");
     }
@@ -1370,4 +1411,93 @@ fn a_minimized_window_comes_back_for_a_terminal() {
     assert!(!back(&mut w));
     w.click_into("Kiro", XTERM, true);
     assert!(back(&mut w) && w.sees("Add the terminal in “Kiro”?"));
+}
+
+/// What the report says about this PC, as the page shows it.
+fn about(state: &str) -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    format!("Same Hands {version} ({state}) · Windows 11 · Mac keyboard · Mac shortcuts")
+}
+
+#[test]
+fn feedback_goes_on_in_the_browser() {
+    let mut w = Window::open(WORKING, Page::Setup, None);
+    w.click("Feedback");
+    let send = "Continue on GitHub";
+    for nothing in ["", "  \n "] {
+        w.write(nothing);
+        assert!(w.h.get_by_label(send).accesskit_node().is_disabled(), "{nothing:?}");
+    }
+    w.write("Paste does nothing in Notion.");
+    assert!(w.sees(&about("on")), "the user sees all that goes along");
+    assert!(w.pc().pages.is_empty(), "nothing opens by itself");
+    assert_eq!(w.copied_by(send), [""; 0]);
+    assert_eq!(w.pc().pages, [Issue::new("Paste does nothing in Notion.", &about("on")).page]);
+    assert!(w.sees("Send it there"), "it is not sent yet");
+    w.click("Setup");
+    w.click("Feedback");
+    assert_eq!(w.written().unwrap().trim(), "Paste does nothing in Notion.", "so it is still here");
+}
+
+#[test]
+fn feedback_too_long_for_a_link_goes_over_the_clipboard() {
+    let mut w = Window::open(WORKING, Page::Feedback, None);
+    w.write("Short.");
+    assert!(!w.sees("clipboard"));
+    let long = "It goes on.\n".repeat(200);
+    w.write(&long);
+    assert!(w.sees("clipboard"), "the user knows before the click");
+    let button = w.rect("Continue on GitHub");
+    assert!(button.bottom() < 500.0, "the button stays in view: {button}");
+    let i = Issue::new(&format!("Short.{long}"), &about("on"));
+    assert_eq!(w.copied_by("Continue on GitHub"), [i.paste.unwrap()]);
+    assert_eq!(w.pc().pages, [i.page]);
+}
+
+/// The box shows a few lines of a long text: those with the cursor.
+#[test]
+fn what_is_written_stays_in_view() {
+    let mut w = Window::open(WORKING, Page::Feedback, None);
+    let text = |w: &Window| w.h.get_by_role(Aria::MultilineTextInput).rect();
+    let shown = text(&w);
+    w.write(&"One line of many.\n".repeat(60));
+    w.write("The last one.");
+    let now = text(&w);
+    assert!(now.height() > 2.0 * shown.height(), "{now} is more than {shown}");
+    assert!((now.bottom() - shown.bottom()).abs() < 4.0, "the end is at {now}, the box at {shown}");
+}
+
+/// Most of what does not work yet only needs its last step.
+#[test]
+fn feedback_says_whether_same_hands_is_on() {
+    let waiting = Facts { map: MapState::PendingReboot, engine: Some(Mode::Inactive), ..WORKING };
+    let paused = Facts { engine: Some(Mode::Paused), ..WORKING };
+    for (facts, state) in [
+        (NEW_PC, "off"),
+        (waiting, "one step left"),
+        (paused, "paused"),
+        (CLOSED, "not running"),
+        (TURNED_OFF, "off after a restart"),
+    ] {
+        let w = Window::open(facts, Page::Feedback, None);
+        assert!(w.sees(&about(state)), "{state}");
+    }
+}
+
+#[test]
+fn a_pull_request_and_a_star_are_one_click_away() {
+    let mut w = Window::open(WORKING, Page::Feedback, None);
+    assert!(w.sees("Pull requests are very welcome"));
+    w.click("Show me how");
+    w.click("Give it a star");
+    let home = "https://github.com/EricWang12/SameHands";
+    assert_eq!(w.pc().pages, [format!("{home}/blob/main/CONTRIBUTING.md"), home.to_string()]);
+}
+
+#[test]
+fn a_browser_that_does_not_open_is_told() {
+    let mut w = Window::open(WORKING, Page::Feedback, None);
+    w.pc().browser = false;
+    w.click("Give it a star");
+    assert!(w.sees("There is no browser.") && w.sees("github.com/EricWang12/SameHands"));
 }

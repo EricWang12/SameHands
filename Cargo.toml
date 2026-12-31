@@ -3,7 +3,7 @@ resolver = "3"
 members  = ["crates/*", "xtask"]
 
 [workspace.package]
-version      = "0.2.0"
+version      = "0.3.0"
 edition      = "2024"
 rust-version = "1.99"            # an application: no MSRV promise (D31)
 license      = "MIT OR Apache-2.0"
@@ -40,7 +40,7 @@ strsim           = "=0.11.1"
 clap             = { version = "=4.6.7", features = ["derive"] }
 proptest         = "~1.11"
 # The settings app only. OpenGL through glow; accesskit for screen readers (and UI Automation tests).
-eframe           = { version = "=0.38.1", default-features = false, features = ["glow", "accesskit"] }
+eframe           = { version = "=0.38.1", default-features = false, features = ["glow", "accesskit", "clipboard"] }
 winit            = { version = "=0.30.13", default-features = false }                          # egui's own; only named to choose how windows look on Linux
 egui-phosphor    = { version = "=0.15.0", default-features = false, features = ["regular"] }   # pictures where the system has no icon font
 egui_kittest     = { version = "=0.38.1", default-features = false }

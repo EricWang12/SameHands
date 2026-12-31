@@ -49,6 +49,9 @@ mod pretend {
             Ok(())
         }
         fn open_in_editor(&mut self, _: &Path) {}
+        fn open_page(&mut self, _: &str) -> Result<(), String> {
+            Err("The demo does not go there.".into())
+        }
         fn open_apps(&mut self) -> Vec<Front> {
             vec![Front { name: "Notion".into(), exe: "notion.exe".into(), ..Front::default() }]
         }

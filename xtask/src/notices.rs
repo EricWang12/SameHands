@@ -7,6 +7,8 @@ use std::process::Command;
 
 const PROGRAMS: [&str; 6] = ["-p", "samehands-daemon", "-p", "samehands-cli", "-p", "samehands-settings"];
 const APACHE: &str = "Used under Apache-2.0: see LICENSE-APACHE.";
+const BOOST: &str =
+    "Used under BSL-1.0 (https://www.boost.org/LICENSE_1_0.txt): compiled programs may go without it.";
 
 /// What packages took from elsewhere without its licence.
 const WITHIN: [(&str, &str, &str); 2] = [
@@ -55,10 +57,14 @@ fn text(packages: &[Package]) -> Result<String, String> {
     for p in packages {
         if p.texts.is_empty() {
             // Several leave the file out; their projects offer Apache-2.0, which every package of ours has.
-            if !p.license.contains("Apache-2.0") {
+            let instead = if p.license.contains("Apache-2.0") {
+                APACHE
+            } else if p.license.contains("BSL-1.0") {
+                BOOST
+            } else {
                 return Err(format!("{} has no licence file", p.label));
-            }
-            add(APACHE, format!("{}, by {}", p.label, p.authors));
+            };
+            add(instead, format!("{}, by {}", p.label, p.authors));
         }
         for text in &p.texts {
             add(text, p.label.clone());
@@ -156,6 +162,7 @@ mod tests {
         let said = text(&[package("bare", "MIT OR Apache-2.0", &[])]).unwrap();
         assert!(said.contains("bare 1.0.0 (MIT OR Apache-2.0) https://example.org/bare, by Ada, Bob"));
         assert!(said.contains(APACHE));
+        assert!(text(&[package("bare", "BSL-1.0", &[])]).unwrap().contains(BOOST));
         let e = text(&[package("bare", "MIT", &[])]).unwrap_err();
         assert!(e.contains("bare"), "{e}");
     }

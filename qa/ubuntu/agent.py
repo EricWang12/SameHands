@@ -7,7 +7,7 @@ per line comes in, one goes out.
     {"eval": "Main.overview.visible"}   ask GNOME Shell
     {"run": ["ls"]}                     run a program
     {"texts": true}                     what the window of Same Hands says, as a screen reader hears it
-    {"press": "Shortcuts"}              press the button in it that is called so, or starts so
+    {"press": "Shortcuts"}              press the button in it that is called so, or starts so; a box gets the cursor
     {"close": true}                     close all windows
 """
 import json
@@ -59,6 +59,10 @@ if desktop.get("XDG_SESSION_TYPE") == "x11":
     os.environ.update(DISPLAY=":0", XAUTHORITY=f"{runtime}/gdm/Xauthority", GDK_BACKEND="x11")
 else:
     os.environ.update(WAYLAND_DISPLAY="wayland-0")
+    # Programs have X11 as well, and our window needs it: GNOME 46 never tells a window what is on the clipboard
+    # when it asks after it got the keyboard.
+    session = subprocess.check_output(["systemctl", "--user", "show-environment"], text=True)
+    os.environ.update(v.split("=", 1) for v in session.splitlines() if v.startswith(("DISPLAY=", "XAUTHORITY=")))
 
 windows, seen = [], queue.Queue()
 
@@ -74,12 +78,12 @@ def ask_shell(js):
     good, _, text = out.strip()[1:-1].partition(", ")
     if good != "true":
         return {"error": out.strip()}
-    text = text[1:-1].encode().decode("unicode_escape") if "\\" in text else text[1:-1]
+    text = text[1:-1].encode("latin-1", "backslashreplace").decode("unicode_escape") if "\\" in text else text[1:-1]
     return json.loads(text) if text else None
 
 
 def controls():
-    """The controls of our window, with what they say."""
+    """The controls of our window, with what they say, and whether they are ready: not grey."""
     import gi
     gi.require_version("Atspi", "2.0")
     from gi.repository import Atspi
@@ -93,16 +97,16 @@ def controls():
     while todo:
         c = todo.pop()
         if c:
-            yield c, c.get_name() or ""
+            yield c, c.get_name() or "", c.get_state_set().contains(Atspi.StateType.SENSITIVE)
             todo += [c.get_child_at_index(i) for i in reversed(range(c.get_child_count()))]
 
 
 def press(name):
-    found = [(c, text) for c, text in controls() if c.get_action_iface() and c.get_n_actions()]
+    found = [(c, text) for c, text, ready in controls() if ready and c.get_action_iface() and c.get_n_actions()]
     for good in (lambda t: t == name, lambda t: t.startswith(name)):
         for c, text in found:
             if good(text):
-                return c.do_action(0)
+                return c.grab_focus() if c.get_role_name() in ("entry", "text") else c.do_action(0)
     return False
 
 
@@ -129,7 +133,7 @@ def answer(q):
     if "texts" in q or "press" in q:
         from gi.repository import GLib
         try:
-            return press(q["press"]) if "press" in q else [text for _, text in controls() if text]
+            return press(q["press"]) if "press" in q else [text for _, text, _ in controls() if text]
         except GLib.Error:  # a control went away while we looked
             return [] if "texts" in q else False
     if "close" in q:
